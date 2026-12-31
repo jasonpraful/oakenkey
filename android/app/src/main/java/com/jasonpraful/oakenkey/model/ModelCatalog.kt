@@ -1,4 +1,4 @@
-package com.tinyasr.keyboard.model
+package com.jasonpraful.oakenkey.model
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +105,7 @@ class ModelStore(private val context: Context) {
             val conn = (URL(pack.url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "TinyASR-Android/1.0")
+                setRequestProperty("User-Agent", "Oakenkey-Android/1.0")
             }
             val total = conn.contentLengthLong.coerceAtLeast(1L)
             conn.inputStream.use { rawIn ->

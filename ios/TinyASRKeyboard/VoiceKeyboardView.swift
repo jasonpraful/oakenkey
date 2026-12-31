@@ -390,10 +390,10 @@ struct VoiceKeyboardView: View {
             return "Enable Allow Full Access in Keyboard Settings"
         }
         if store.downloadedPacks.isEmpty {
-            return "Download a language in the TinyASR app"
+            return "Download a language in the Oakenkey app"
         }
         switch engine.state {
-        case .booting: return "Starting TinyASR…"
+        case .booting: return "Starting Oakenkey…"
         case .ready: return "Hold mic to speak"
         case .loadingModel(let name): return "Loading \(name)…"
         case .listening: return "Listening…"

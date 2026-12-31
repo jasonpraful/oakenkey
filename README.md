@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="docs/logo.png" width="128" alt="TinyASR logo">
+  <img src="docs/logo.png" width="128" alt="Oakenkey logo">
 </p>
 
-<h1 align="center">TinyASR</h1>
+<h1 align="center">Oakenkey</h1>
 
 <p align="center">
-  On-device keyboard for typing and dictation on iPhone, iPad, and Android.
+  Free keyboard for typing and unlimited on-device dictation on iPhone, iPad, and Android.
 </p>
 
-TinyASR types letters, numbers, and punctuation, and it can turn speech into text on the device. Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs download on demand from Hugging Face after you confirm the size, and they stay on the device.
+Oakenkey types letters, numbers, and punctuation, and it can turn speech into text on the device. Dictation is free and unlimited. There is no subscription, no account, and no paid dictation tier. Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs are free downloads from Hugging Face after you confirm the size, and they stay on the device.
 
 <p align="center">
-  <img src="docs/screenshots/iphone-17-live-transcript.png" width="220" alt="TinyASR listening while dictating">
-  <img src="docs/screenshots/iphone-17-keyboard.png" width="220" alt="TinyASR typing keyboard">
-  <img src="docs/screenshots/iphone-17-home.png" width="220" alt="TinyASR home screen">
+  <img src="docs/screenshots/iphone-17-live-transcript.png" width="220" alt="Oakenkey listening while dictating">
+  <img src="docs/screenshots/iphone-17-keyboard.png" width="220" alt="Oakenkey typing keyboard">
+  <img src="docs/screenshots/iphone-17-home.png" width="220" alt="Oakenkey home screen">
 </p>
 
 ## Features
@@ -28,13 +28,13 @@ On iOS, typing works without Allow Full Access and without a network connection.
 
 ## Privacy
 
-Audio, transcripts, and typed text stay on the device. TinyASR does not run a transcription server and does not create an account.
+Audio, transcripts, and typed text stay on the device. Oakenkey does not run a transcription server and does not create an account.
 
 When a language pack is downloaded, Hugging Face receives ordinary HTTPS request metadata such as the IP address. The privacy policy describes that request:
 
-- Privacy: https://jasonpraful.github.io/tinyasr/privacy.html
-- Terms: https://jasonpraful.github.io/tinyasr/terms.html
-- Support: https://jasonpraful.github.io/tinyasr/support.html
+- Privacy: https://jasonpraful.github.io/oakenkey/privacy.html
+- Terms: https://jasonpraful.github.io/oakenkey/terms.html
+- Support: https://jasonpraful.github.io/oakenkey/support.html
 
 ## Repository layout
 
@@ -62,7 +62,7 @@ xcodegen generate
 open TinyASRKeyboard.xcodeproj
 ```
 
-The official App Store bundle IDs are `com.jasonpraful.tinyasr` and `com.jasonpraful.tinyasr.keyboard`. A fork needs its own bundle IDs, App Group, and signing team.
+The official App Store bundle IDs are `com.jasonpraful.oakenkey` and `com.jasonpraful.oakenkey.keyboard`. A fork needs its own bundle IDs, App Group, and signing team.
 
 To export an App Store build:
 
@@ -98,6 +98,8 @@ Third-party components keep their own licenses:
 - YODAS training data: CC BY 3.0, with the attribution in NOTICE
 
 The Apache License does not grant trademark rights. Do not use third-party product names or logos in a way that implies endorsement.
+
+This keyboard is an independent app. It is not affiliated with, endorsed by, or an official product of Telegram. TinyASR names the speech recognition engine used here.
 
 ## Contributing
 

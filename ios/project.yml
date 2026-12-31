@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.10"
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "2"
+    CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: false
     CODE_SIGN_STYLE: Automatic
@@ -35,8 +35,8 @@ targets:
       Release: Config/Signing.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.tinyasr
-        PRODUCT_NAME: TinyASR
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.oakenkey
+        PRODUCT_NAME: Oakenkey
         INFOPLIST_FILE: TinyASRApp/Info.plist
         CODE_SIGN_ENTITLEMENTS: Shared/TinyASR.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -63,8 +63,8 @@ targets:
       Release: Config/Signing.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.tinyasr.keyboard
-        PRODUCT_NAME: TinyASRKeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.oakenkey.keyboard
+        PRODUCT_NAME: OakenkeyKeyboard
         INFOPLIST_FILE: TinyASRKeyboard/Info.plist
         CODE_SIGN_ENTITLEMENTS: Shared/TinyASR.entitlements
         APPLICATION_EXTENSION_API_ONLY: true

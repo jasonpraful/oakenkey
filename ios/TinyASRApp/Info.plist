@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>TinyASR</string>
+	<string>Oakenkey</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,7 +25,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>TinyASR uses the microphone only while you dictate. iOS shows a recording indicator during capture. Speech is transcribed on this device and is not uploaded.</string>
+	<string>Oakenkey uses the microphone only while you dictate. iOS shows a recording indicator during capture. Speech is transcribed on this device and is not uploaded.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

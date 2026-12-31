@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve TinyASR Keyboard.
+Thanks for helping improve Oakenkey.
 
 ## Before you start
 

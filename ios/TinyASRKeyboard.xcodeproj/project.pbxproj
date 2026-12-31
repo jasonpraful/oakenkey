@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0103A8FA32F336A38F6CD6CE /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 1523A6B11D871506061A1173 /* catalog.json */; };
+		042D400B0FF16458F95F63CE /* NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6CDCC62B2455792ACE12CA8F /* NOTICE.txt */; };
 		0D2EF53F5AC6E54528F5F9F2 /* tinyasr.wasm in Resources */ = {isa = PBXBuildFile; fileRef = 03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */; };
 		116716A452BE6FA57380104F /* GzipDecompressor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1316834259A46FBDA22A900 /* GzipDecompressor.swift */; };
 		1357DBBF6A9382346F159627 /* tinypar.tpar in Resources */ = {isa = PBXBuildFile; fileRef = 6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */; };
@@ -17,6 +18,7 @@
 		2C757C232609C4FCBC1ACF4D /* LanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DDF1FDBB572EEC7ED5826 /* LanguagesView.swift */; };
 		442BD3BACDFC5568A948767E /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
 		4CE49B09937B9CC68DE6AE70 /* SpokenPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */; };
+		526C7C8E07CF367952188E59 /* NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6CDCC62B2455792ACE12CA8F /* NOTICE.txt */; };
 		57C55D8EE06CAB31B05A0C78 /* LanguageCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48491D6E5A6785268926C32E /* LanguageCatalog.swift */; };
 		5D94758765B507994BDED9CE /* TinyASRWebEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */; };
 		6661D4419C90B70DD498A2DC /* TypingKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */; };
@@ -85,6 +87,7 @@
 		48491D6E5A6785268926C32E /* LanguageCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageCatalog.swift; sourceTree = "<group>"; };
 		52E70BB8D63491DF477C08EB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRWebEngine.swift; sourceTree = "<group>"; };
+		6CDCC62B2455792ACE12CA8F /* NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE.txt; sourceTree = "<group>"; };
 		6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-Silero-MIT.txt"; sourceTree = "<group>"; };
 		6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */ = {isa = PBXFileReference; path = tinypar.tpar; sourceTree = "<group>"; };
 		7437E29967AA42488131A62D /* TinyASRApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TinyASRApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -175,6 +178,7 @@
 			children = (
 				D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */,
 				6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */,
+				6CDCC62B2455792ACE12CA8F /* NOTICE.txt */,
 			);
 			path = Licenses;
 			sourceTree = "<group>";
@@ -294,6 +298,7 @@
 			files = (
 				FE2A8EE71179A230CF180ACB /* LICENSE-Apache-2.0.txt in Resources */,
 				D2B395BC11D7A85C26FECDCE /* LICENSE-Silero-MIT.txt in Resources */,
+				526C7C8E07CF367952188E59 /* NOTICE.txt in Resources */,
 				E711AAC1BD7BD3904EEE7784 /* PrivacyInfo.xcprivacy in Resources */,
 				0103A8FA32F336A38F6CD6CE /* catalog.json in Resources */,
 				442BD3BACDFC5568A948767E /* silero_vad.onnx in Resources */,
@@ -310,6 +315,7 @@
 				E6952976C15DBB3616180943 /* Assets.xcassets in Resources */,
 				81E4F9591F6F662E1D373678 /* LICENSE-Apache-2.0.txt in Resources */,
 				99721DBBE76F1AA3D3C2CF7A /* LICENSE-Silero-MIT.txt in Resources */,
+				042D400B0FF16458F95F63CE /* NOTICE.txt in Resources */,
 				8FDF216E71F91B47BC9171FC /* PrivacyInfo.xcprivacy in Resources */,
 				E2525D9D857FC61E74B58865 /* catalog.json in Resources */,
 				27CCAE6EB4209099D450A659 /* silero_vad.onnx in Resources */,
@@ -382,8 +388,8 @@
 					"@executable_path/Frameworks",
 				);
 				OTHER_LDFLAGS = "-lz";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr;
-				PRODUCT_NAME = TinyASR;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.oakenkey;
+				PRODUCT_NAME = Oakenkey;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -424,7 +430,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -463,8 +469,8 @@
 					"@executable_path/../../Frameworks",
 				);
 				OTHER_LDFLAGS = "-lz";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr.keyboard;
-				PRODUCT_NAME = TinyASRKeyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.oakenkey.keyboard;
+				PRODUCT_NAME = OakenkeyKeyboard;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -483,8 +489,8 @@
 					"@executable_path/../../Frameworks",
 				);
 				OTHER_LDFLAGS = "-lz";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr.keyboard;
-				PRODUCT_NAME = TinyASRKeyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.oakenkey.keyboard;
+				PRODUCT_NAME = OakenkeyKeyboard;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -503,8 +509,8 @@
 					"@executable_path/Frameworks",
 				);
 				OTHER_LDFLAGS = "-lz";
-				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr;
-				PRODUCT_NAME = TinyASR;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.oakenkey;
+				PRODUCT_NAME = Oakenkey;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -545,7 +551,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

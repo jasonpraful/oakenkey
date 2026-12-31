@@ -1,4 +1,4 @@
-package com.tinyasr.keyboard
+package com.jasonpraful.oakenkey
 
 import android.Manifest
 import android.content.Intent
@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
-import com.tinyasr.keyboard.model.ModelStore
+import com.jasonpraful.oakenkey.model.ModelStore
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
                 else -> lightColorScheme()
             }
             MaterialTheme(colorScheme = scheme) {
-                TinyASRAndroidApp(store)
+                OakenkeyAndroidApp(store)
             }
         }
     }
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TinyASRAndroidApp(store: ModelStore) {
+fun OakenkeyAndroidApp(store: ModelStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
@@ -55,6 +55,7 @@ fun TinyASRAndroidApp(store: ModelStore) {
     var scratchpad by remember { mutableStateOf("") }
     var autoCopy by remember { mutableStateOf(store.autoCopyToClipboard) }
     var confirmDownloadAll by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
     val downloaded by store.downloadedIDs.collectAsState()
     val downloading by store.downloading.collectAsState()
     val remainingPacks = store.allPacks.filter { it.id !in downloaded }
@@ -67,7 +68,7 @@ fun TinyASRAndroidApp(store: ModelStore) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (tab == 0) "TinyASR" else "Languages") },
+                title = { Text(if (tab == 0) "Oakenkey" else "Languages") },
                 actions = {
                     if (tab == 1 && remainingPacks.isNotEmpty()) {
                         TextButton(onClick = { confirmDownloadAll = true }) {
@@ -118,6 +119,9 @@ fun TinyASRAndroidApp(store: ModelStore) {
                 },
             )
         }
+        if (showLicenses) {
+            LicensesDialog(onDismiss = { showLicenses = false })
+        }
         if (tab == 0) {
             Column(
                 modifier = Modifier
@@ -128,7 +132,7 @@ fun TinyASRAndroidApp(store: ModelStore) {
             ) {
                 ListItem(
                     headlineContent = { Text("Microphone Permission") },
-                    supportingContent = { Text("Required for in-keyboard offline dictation") },
+                    supportingContent = { Text("Required for free unlimited on-device dictation") },
                     trailingContent = {
                         FilledTonalButton(onClick = {
                             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -136,8 +140,8 @@ fun TinyASRAndroidApp(store: ModelStore) {
                     }
                 )
                 ListItem(
-                    headlineContent = { Text("Enable TinyASR Keyboard") },
-                    supportingContent = { Text("Turn on TinyASR Voice in Android Input Settings") },
+                    headlineContent = { Text("Enable Oakenkey Keyboard") },
+                    supportingContent = { Text("Turn on Oakenkey Voice in Android Input Settings") },
                     trailingContent = {
                         FilledTonalButton(onClick = {
                             context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -150,6 +154,13 @@ fun TinyASRAndroidApp(store: ModelStore) {
                         OutlinedButton(onClick = {
                             context.getSystemService<InputMethodManager>()?.showInputMethodPicker()
                         }) { Text("Choose") }
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Open Source Licenses") },
+                    supportingContent = { Text(affiliationNotice) },
+                    trailingContent = {
+                        OutlinedButton(onClick = { showLicenses = true }) { Text("View") }
                     }
                 )
                 ListItem(

@@ -91,7 +91,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    TextField("Tap here, switch to TinyASR, then type or hold the mic…", text: $scratchpadText, axis: .vertical)
+                    TextField("Tap here, switch to Oakenkey, then type or hold the mic…", text: $scratchpadText, axis: .vertical)
                         .lineLimit(1...8)
                         .focused($scratchpadFocused)
 
@@ -138,7 +138,7 @@ struct HomeView: View {
                 } header: {
                     Text("Try Dictation")
                 } footer: {
-                    Text("100% on-device. Audio never leaves this device.")
+                    Text("Free unlimited dictation. Audio never leaves this device.")
                 }
 
                 LegalLinksSection()
@@ -153,7 +153,7 @@ struct HomeView: View {
             .listSectionSpacing(.compact)
             .scrollDismissesKeyboard(.interactively)
             .contentMargins(.bottom, 96, for: .scrollContent)
-            .navigationTitle("TinyASR")
+            .navigationTitle("Oakenkey")
             .background(EngineHostView(engine: engine).frame(width: 2, height: 2).opacity(0.02))
             .sheet(isPresented: $showKeyboardPreview) {
                 NavigationStack {

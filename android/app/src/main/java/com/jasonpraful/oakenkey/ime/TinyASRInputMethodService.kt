@@ -1,4 +1,4 @@
-package com.tinyasr.keyboard.ime
+package com.jasonpraful.oakenkey.ime
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -12,8 +12,8 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.getSystemService
-import com.tinyasr.keyboard.engine.TinyASREngine
-import com.tinyasr.keyboard.model.ModelStore
+import com.jasonpraful.oakenkey.engine.TinyASREngine
+import com.jasonpraful.oakenkey.model.ModelStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -211,7 +211,7 @@ class TinyASRInputMethodService : InputMethodService() {
 
     private fun copyToClipboard(text: String) {
         getSystemService<ClipboardManager>()?.setPrimaryClip(
-            ClipData.newPlainText("TinyASR Transcript", text)
+            ClipData.newPlainText("Oakenkey Transcript", text)
         )
     }
 

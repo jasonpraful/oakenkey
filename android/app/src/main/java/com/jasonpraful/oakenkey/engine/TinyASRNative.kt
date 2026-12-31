@@ -1,4 +1,4 @@
-package com.tinyasr.keyboard.engine
+package com.jasonpraful.oakenkey.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -6,8 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
-import com.tinyasr.keyboard.model.LanguagePack
-import com.tinyasr.keyboard.model.ModelStore
+import com.jasonpraful.oakenkey.model.LanguagePack
+import com.jasonpraful.oakenkey.model.ModelStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -165,7 +165,7 @@ class TinyASREngine(
     ) {
         val active = store.resolveActivePack()
         if (active == null) {
-            onError("Download a language pack in the TinyASR app first.")
+            onError("Download a language pack in the Oakenkey app first.")
             return
         }
         if (!TinyASRNative.isAvailable()) {

@@ -13,7 +13,7 @@
 static TinylidModel *g_lid = NULL;
 #endif
 
-#define JNI_FN(name) Java_com_tinyasr_keyboard_engine_TinyASRNative_##name
+#define JNI_FN(name) Java_com_jasonpraful_oakenkey_engine_TinyASRNative_##name
 
 static int pin_to_performance_cores(void) {
     int cap[CPU_SETSIZE];

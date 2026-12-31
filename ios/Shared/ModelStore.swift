@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class ModelStore: NSObject, ObservableObject {
     static let shared = ModelStore()
-    static let appGroupID = "group.com.jasonpraful.tinyasr"
+    static let appGroupID = "group.com.jasonpraful.oakenkey"
 
     @Published private(set) var downloadedPackIDs: Set<String> = []
     @Published private(set) var activeDownloads: [String: Double] = [:]

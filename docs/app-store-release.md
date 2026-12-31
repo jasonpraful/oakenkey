@@ -1,24 +1,26 @@
-# TinyASR App Store release prep
+# Oakenkey App Store release prep
 
 This is the working checklist for a first iOS App Store submission. Android Play listing can follow the same product copy.
 
 ## Product
 
-- Name: TinyASR
-- Subtitle: On-device voice keyboard
-- Bundle ID: `com.jasonpraful.tinyasr`
-- Keyboard extension: `com.jasonpraful.tinyasr.keyboard`
-- Version: 1.0.0 (2)
+- Name: Oakenkey Dictation Keyboard
+- Home screen name: Oakenkey
+- Subtitle: Free on-device dictation
+- Bundle ID: `com.jasonpraful.oakenkey`
+- Keyboard extension: `com.jasonpraful.oakenkey.keyboard`
+- Version: 1.0.0 (1)
 - Category: Productivity
 - Price: free, no in-app purchases
+- Dictation: unlimited, fully on-device, no subscription, no account, no cloud transcription
 
 ## Short description
 
-Type or dictate into any app. Speech uses on-device TinyASR models. Hold the mic, insert the transcript, then jump back to the system keyboard.
+Free unlimited dictation that stays on your device. Type or dictate into any app. Hold the mic, insert the transcript, then jump back to the system keyboard.
 
 ## Description
 
-TinyASR is a keyboard for typing and on-device dictation.
+Oakenkey Dictation Keyboard is a free keyboard for typing and on-device dictation. Dictation is unlimited. There is no subscription, no account, and no paid dictation tier. Speech is transcribed on your device and is not sent to a transcription server.
 
 - Type letters, numbers, and punctuation
 - Hold or tap the mic to dictate
@@ -27,17 +29,19 @@ TinyASR is a keyboard for typing and on-device dictation.
 - Tap the keyboard button to move to the next keyboard
 - Tap the hide button to dismiss the keyboard
 
-Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs download on demand from Hugging Face after you confirm the size, and they stay on the device.
+Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs are free downloads from Hugging Face after you confirm the size, and they stay on the device.
 
-TinyASR does not create an account and does not send audio to a transcription server.
+Oakenkey does not create an account and does not send audio to a transcription server.
 
 Typing works without Allow Full Access and without a network connection. Dictation needs Allow Full Access, Microphone permission, and a downloaded language pack.
 
-The developer does not accept responsibility for TinyASR. The installer requires agreement to the terms, including the no-liability and indemnity statement.
+This is an independent keyboard. It is not affiliated with, endorsed by, or an official product of Telegram. TinyASR names the speech recognition engine used here.
+
+The developer does not accept responsibility for Oakenkey. The installer requires agreement to the terms, including the no-liability and indemnity statement.
 
 ## Keywords
 
-dictation,speech,keyboard,offline,voice,transcribe,on-device,typing
+dictation,speech,keyboard,offline,voice,transcribe,on-device,typing,free
 
 ## Privacy nutrition labels
 
@@ -45,23 +49,23 @@ Select **Data Not Collected**.
 
 Audio and typed text are processed on device. Language pack downloads are HTTPS file fetches to Hugging Face and do not include dictation or keystrokes. The privacy policy discloses that Hugging Face receives ordinary download request metadata such as IP address.
 
-Privacy policy: https://jasonpraful.github.io/tinyasr/privacy.html
-Support: https://jasonpraful.github.io/tinyasr/support.html
-Terms: https://jasonpraful.github.io/tinyasr/terms.html
+Privacy policy: https://jasonpraful.github.io/oakenkey/privacy.html
+Support: https://jasonpraful.github.io/oakenkey/support.html
+Terms: https://jasonpraful.github.io/oakenkey/terms.html
 
 ## Review notes
 
-TinyASR is a keyboard extension. Please:
+Oakenkey Dictation Keyboard is a keyboard extension. Please:
 
 1. Install the app and open it once. Agree to the installer terms, including the indemnity and no-liability statement.
 2. Allow Microphone if testing dictation.
-3. Download at least one language pack, for example English. The app shows the pack size and asks for confirmation before downloading.
-4. Add the keyboard in Settings → General → Keyboard → Keyboards → Add New Keyboard → TinyASR.
+3. Download at least one language pack, for example English. Language packs are free. The app shows the pack size and asks for confirmation before downloading.
+4. Add the keyboard in Settings → General → Keyboard → Keyboards → Add New Keyboard → Oakenkey.
 5. Typing works with Allow Full Access off. Confirm letters, numbers, space, return, delete, and the next-keyboard button.
-6. For dictation, open TinyASR in that list and enable Allow Full Access. Full Access is required so the keyboard can load the on-device model and use the microphone.
-7. In any text field, switch to TinyASR, dictate, then use the hide button or the keyboard-switch button.
+6. For dictation, open Oakenkey in that list and enable Allow Full Access. Full Access is required so the keyboard can load the on-device model and use the microphone.
+7. In any text field, switch to Oakenkey, dictate, then use the hide button or the keyboard-switch button.
 
-The keyboard provides typed characters, a next-keyboard method, and remains usable without Full Access and without a network.
+The keyboard provides typed characters, a next-keyboard method, and remains usable without Full Access and without a network. Dictation is free, unlimited, and processed on the device. The app has no in-app purchases and no subscription.
 
 ## Export compliance
 
@@ -78,19 +82,19 @@ Required now:
 
 Suggested order: live dictation, typing keyboard, idle dictation, home, languages.
 
-Do not upload the pre-compliance IPA. Use only a Release archive built after the typing, installer, and legal changes.
+Do not upload a build from the previous TinyASR listing. Use only a Release archive built for the Oakenkey bundle IDs after the rename.
 
 ## Required before submit
 
-- [x] Paid Apple Developer Program membership active
-- [ ] App Store Connect app record created for `com.jasonpraful.tinyasr`
-- [x] App Group `group.com.jasonpraful.tinyasr` enabled on both App IDs
-- [x] Privacy policy hosted at a public HTTPS URL
-- [x] Support URL
-- [x] Terms and indemnity URL
-- [x] iPhone and iPad screenshots updated for typing keys and current UI
+- [ ] Paid Apple Developer Program membership active
+- [ ] App Store Connect app record created for `com.jasonpraful.oakenkey`
+- [ ] App Group `group.com.jasonpraful.oakenkey` enabled on both App IDs
+- [ ] Privacy policy hosted at a public HTTPS URL
+- [ ] Support URL
+- [ ] Terms and indemnity URL
+- [ ] iPhone and iPad screenshots recaptured for Oakenkey
 - [ ] Age rating questionnaire
-- [x] Archive a Release build that includes the compliance changes
+- [ ] Archive a Release build for the Oakenkey bundle IDs
 - [ ] Upload the Release build with Xcode or Transporter
 - [ ] TestFlight pass on a physical iPhone, including Add Keyboard, typing without Full Access, and dictation with Full Access
 
@@ -98,3 +102,4 @@ Do not upload the pre-compliance IPA. Use only a Release archive built after the
 
 - Cloud transcription
 - Accounts or sync
+- In-app purchases or a paid dictation tier

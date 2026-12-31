@@ -1,0 +1,30 @@
+Oakenkey
+Copyright 2026 Jason Praful
+
+This is an independent keyboard app. It is not affiliated with, endorsed by,
+or an official product of Telegram. TinyASR names the speech recognition
+engine used by this app.
+
+This product is licensed under the Apache License, Version 2.0.
+
+This product includes TinyASR models and runtime, licensed under the
+Apache License, Version 2.0:
+  https://huggingface.co/TelegramMessenger/TinyASR
+  https://github.com/dkaraush/tinyasr
+
+This product includes Silero VAD, licensed under the MIT License.
+Copyright (c) 2020-present Silero Team
+  https://github.com/snakers4/silero-vad
+
+TinyASR models were trained primarily on YODAS: Youtube-Oriented Dataset
+for Audio and Speech, by Li, Xinjian; Takamichi, Shinnosuke; Saeki,
+Takaaki; Chen, William; Shiota, Sayaka; and Watanabe, Shinji. YODAS is
+licensed under Creative Commons Attribution 3.0.
+  https://huggingface.co/datasets/espnet/yodas3
+  https://creativecommons.org/licenses/by/3.0/
+
+The Uzbek model was trained in collaboration with kotib.ai, which
+contributed to dataset collection and benchmarking.
+
+Language packs are downloaded at runtime from Hugging Face and are not
+stored in this repository.

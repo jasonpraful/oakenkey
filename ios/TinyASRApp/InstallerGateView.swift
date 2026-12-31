@@ -8,10 +8,10 @@ struct InstallerGateView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Before you use TinyASR")
+                    Text("Before you use Oakenkey")
                         .font(.title2.weight(.semibold))
 
-                    Text("TinyASR is an on-device keyboard for typing and dictation. Speech is processed on this device. Language packs are optional downloads from Hugging Face. Each pack is about 30–38 MB. Downloading every pack is about 1.3 GB. The app asks for confirmation and shows the size before any download starts.")
+                    Text("Oakenkey is a free keyboard for typing and dictation. Dictation is unlimited and runs on this device. There is no subscription, no account, and no paid dictation tier. Language packs are free downloads from Hugging Face. Each pack is about 30–38 MB. Downloading every pack is about 1.3 GB. The app asks for confirmation and shows the size before any download starts.")
                         .foregroundStyle(.secondary)
 
                     Text("No responsibility and no liability")
@@ -44,7 +44,7 @@ struct InstallerGateView: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("TinyASR")
+            .navigationTitle("Oakenkey")
             .navigationBarTitleDisplayMode(.inline)
         }
     }

@@ -6,12 +6,12 @@ plugins {
 }
 
 android {
-    namespace = "com.tinyasr.keyboard"
+    namespace = "com.jasonpraful.oakenkey"
     compileSdk = 35
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
-        applicationId = "com.tinyasr.keyboard"
+        applicationId = "com.jasonpraful.oakenkey"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

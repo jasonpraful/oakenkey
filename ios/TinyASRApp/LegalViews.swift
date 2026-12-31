@@ -12,7 +12,7 @@ struct LegalLinksSection: View {
         } header: {
             Text("Legal")
         } footer: {
-            Text(LegalCopy.indemnity)
+            Text(LegalCopy.affiliation + "\n\n" + LegalCopy.indemnity)
         }
     }
 }
@@ -22,6 +22,9 @@ struct LicensesView: View {
         List {
             Section("TinyASR") {
                 Text("TinyASR models and runtime are licensed under the Apache License 2.0. Source: huggingface.co/TelegramMessenger/TinyASR")
+                Text(Self.licenseText(named: "NOTICE"))
+                    .font(.caption)
+                    .textSelection(.enabled)
                 Text(Self.licenseText(named: "LICENSE-Apache-2.0"))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
@@ -34,7 +37,7 @@ struct LicensesView: View {
             }
             Section("Training data") {
                 Text("TinyASR models were trained primarily on YODAS: Youtube-Oriented Dataset for Audio and Speech, by Li, Xinjian; Takamichi, Shinnosuke; Saeki, Takaaki; Chen, William; Shiota, Sayaka; and Watanabe, Shinji. YODAS is licensed under Creative Commons Attribution 3.0.")
-                Link("YODAS dataset", destination: URL(string: "https://huggingface.co/datasets/espnet/yodas")!)
+                Link("YODAS dataset", destination: URL(string: "https://huggingface.co/datasets/espnet/yodas3")!)
                 Link("CC BY 3.0 license", destination: URL(string: "https://creativecommons.org/licenses/by/3.0/")!)
                 Text("The Uzbek model was trained in collaboration with kotib.ai, which contributed to dataset collection and benchmarking.")
             }

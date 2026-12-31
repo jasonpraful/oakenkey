@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TinyASRKeyboard"
+rootProject.name = "OakenkeyKeyboard"
 include(":app")

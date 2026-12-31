@@ -4,7 +4,7 @@ import OSLog
 import UIKit
 import WebKit
 
-private let engineLog = Logger(subsystem: "com.jasonpraful.tinyasr", category: "engine")
+private let engineLog = Logger(subsystem: "com.jasonpraful.oakenkey", category: "engine")
 
 /// Zero-cold-start TinyASR engine running inside a hidden 2x2 WKWebView.
 ///
@@ -64,7 +64,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         self.webView = wv
 
         // Load on a secure origin so navigator.mediaDevices.getUserMedia is permitted.
-        wv.loadHTMLString(Self.engineHTML, baseURL: URL(string: "https://keyboard.tinyasr.local/"))
+        wv.loadHTMLString(Self.engineHTML, baseURL: URL(string: "https://keyboard.oakenkey.local/"))
     }
 
     func unmount() {
@@ -79,7 +79,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     func startDictation(context: String = "") {
         pendingContext = context
         guard let resolved = store.resolvedPackAndLanguage() else {
-            state = .error("Download a language pack in the TinyASR app first.")
+            state = .error("Download a language pack in the Oakenkey app first.")
             return
         }
 
@@ -212,7 +212,7 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         isEngineReady = false
         loadedPackID = nil
         state = .booting
-        webView.loadHTMLString(Self.engineHTML, baseURL: URL(string: "https://keyboard.tinyasr.local/"))
+        webView.loadHTMLString(Self.engineHTML, baseURL: URL(string: "https://keyboard.oakenkey.local/"))
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {

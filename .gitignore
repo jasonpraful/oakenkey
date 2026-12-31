@@ -1,0 +1,41 @@
+.DS_Store
+.idea/
+*.iml
+.env
+.env.*
+
+# Xcode / iOS
+DerivedData/
+ios/.derivedData/
+ios/.derivedData-device/
+ios/.derivedData-sim/
+ios/build/
+ios/TinyASRKeyboard.xcodeproj/xcuserdata/
+ios/TinyASRKeyboard.xcodeproj/project.xcworkspace/xcuserdata/
+ios/Config/Signing.xcconfig
+*.ipa
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+*.mobileprovision
+*.p12
+*.cer
+*.certSigningRequest
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Local TinyASR native build products
+third_party/
+
+# Local tooling
+.playwright-mcp/

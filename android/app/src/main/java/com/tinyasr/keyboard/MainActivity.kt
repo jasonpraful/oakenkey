@@ -1,0 +1,201 @@
+package com.tinyasr.keyboard
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.getSystemService
+import com.tinyasr.keyboard.model.ModelStore
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val store = ModelStore(this)
+        setContent {
+            val dark = isSystemInDarkTheme()
+            val scheme = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(this)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !dark -> dynamicLightColorScheme(this)
+                dark -> darkColorScheme()
+                else -> lightColorScheme()
+            }
+            MaterialTheme(colorScheme = scheme) {
+                TinyASRAndroidApp(store)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TinyASRAndroidApp(store: ModelStore) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var scratchpad by remember { mutableStateOf("") }
+    var autoCopy by remember { mutableStateOf(store.autoCopyToClipboard) }
+    val downloaded by store.downloadedIDs.collectAsState()
+    val downloading by store.downloading.collectAsState()
+
+    val micLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (tab == 0) "TinyASR" else "Languages") },
+                actions = {
+                    if (tab == 1) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                store.allPacks.filter { it.id !in downloaded }.forEach {
+                                    store.downloadPack(it)
+                                }
+                            }
+                        }) {
+                            Text("Download All")
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == 0,
+                    onClick = { tab = 0 },
+                    icon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                    label = { Text("Keyboard") },
+                )
+                NavigationBarItem(
+                    selected = tab == 1,
+                    onClick = { tab = 1 },
+                    icon = { Icon(Icons.Default.Language, contentDescription = null) },
+                    label = { Text("Languages") },
+                )
+            }
+        }
+    ) { padding ->
+        if (tab == 0) {
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .padding(16.dp)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ListItem(
+                    headlineContent = { Text("Microphone Permission") },
+                    supportingContent = { Text("Required for in-keyboard offline dictation") },
+                    trailingContent = {
+                        FilledTonalButton(onClick = {
+                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }) { Text("Allow") }
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Enable TinyASR Keyboard") },
+                    supportingContent = { Text("Turn on TinyASR Voice in Android Input Settings") },
+                    trailingContent = {
+                        FilledTonalButton(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                        }) { Text("Settings") }
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Switch Keyboard") },
+                    trailingContent = {
+                        OutlinedButton(onClick = {
+                            context.getSystemService<InputMethodManager>()?.showInputMethodPicker()
+                        }) { Text("Choose") }
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Also Copy to Clipboard") },
+                    trailingContent = {
+                        Switch(
+                            checked = autoCopy,
+                            onCheckedChange = {
+                                autoCopy = it
+                                store.autoCopyToClipboard = it
+                            }
+                        )
+                    }
+                )
+                OutlinedTextField(
+                    value = scratchpad,
+                    onValueChange = { scratchpad = it },
+                    label = { Text("Test dictation here") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                )
+            }
+        } else {
+            Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search 75 languages") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                val filtered = remember(query, store.allPacks) {
+                    val q = query.trim().lowercase()
+                    if (q.isEmpty()) store.allPacks
+                    else store.allPacks.filter {
+                        it.name.lowercase().contains(q) || it.langs.any { l -> l.lowercase().contains(q) }
+                    }
+                }
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(filtered, key = { it.id }) { pack ->
+                        val isDone = pack.id in downloaded
+                        val progress = downloading[pack.id]
+                        ListItem(
+                            headlineContent = { Text(pack.name) },
+                            supportingContent = { Text("${pack.langs.joinToString(", ")} · ${pack.sizeMB} MB") },
+                            trailingContent = {
+                                when {
+                                    progress != null -> CircularProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.5.dp,
+                                    )
+                                    isDone -> IconButton(onClick = { store.deletePack(pack) }) {
+                                        Icon(Icons.Default.CheckCircle, contentDescription = "Downloaded")
+                                    }
+                                    else -> IconButton(onClick = {
+                                        scope.launch { store.downloadPack(pack) }
+                                    }) {
+                                        Icon(Icons.Default.Download, contentDescription = "Download")
+                                    }
+                                }
+                            }
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}

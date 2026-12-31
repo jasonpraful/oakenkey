@@ -1,0 +1,71 @@
+name: TinyASRKeyboard
+options:
+  bundleIdPrefix: com.jasonpraful
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "2"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: false
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  TinyASRApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: TinyASRApp
+      - path: TinyASRKeyboard/VoiceKeyboardView.swift
+      - path: TinyASRKeyboard/TypingKeysView.swift
+      - path: ../shared/catalog.json
+        buildPhase: resources
+      - path: ../shared/assets
+        buildPhase: resources
+      - path: Shared/Licenses
+        buildPhase: resources
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.tinyasr
+        PRODUCT_NAME: TinyASR
+        INFOPLIST_FILE: TinyASRApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Shared/TinyASR.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS: "-lz"
+    dependencies:
+      - target: TinyASRKeyboardExt
+        embed: true
+        codeSign: true
+
+  TinyASRKeyboardExt:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: TinyASRKeyboard
+      - path: ../shared/catalog.json
+        buildPhase: resources
+      - path: ../shared/assets
+        buildPhase: resources
+      - path: Shared/Licenses
+        buildPhase: resources
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.tinyasr.keyboard
+        PRODUCT_NAME: TinyASRKeyboard
+        INFOPLIST_FILE: TinyASRKeyboard/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Shared/TinyASR.entitlements
+        APPLICATION_EXTENSION_API_ONLY: true
+        OTHER_LDFLAGS: "-lz"

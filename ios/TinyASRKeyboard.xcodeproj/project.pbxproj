@@ -1,0 +1,614 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0103A8FA32F336A38F6CD6CE /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 1523A6B11D871506061A1173 /* catalog.json */; };
+		0D2EF53F5AC6E54528F5F9F2 /* tinyasr.wasm in Resources */ = {isa = PBXBuildFile; fileRef = 03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */; };
+		116716A452BE6FA57380104F /* GzipDecompressor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1316834259A46FBDA22A900 /* GzipDecompressor.swift */; };
+		1357DBBF6A9382346F159627 /* tinypar.tpar in Resources */ = {isa = PBXBuildFile; fileRef = 6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */; };
+		21A98BA5E092E0E7E4506768 /* LegalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE4DF6133F06ACD3BBAABCD8 /* LegalViews.swift */; };
+		24E4CCCA2B2BCC23325B1CC3 /* ModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */; };
+		27CCAE6EB4209099D450A659 /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
+		2C757C232609C4FCBC1ACF4D /* LanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DDF1FDBB572EEC7ED5826 /* LanguagesView.swift */; };
+		442BD3BACDFC5568A948767E /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
+		4CE49B09937B9CC68DE6AE70 /* SpokenPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */; };
+		57C55D8EE06CAB31B05A0C78 /* LanguageCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48491D6E5A6785268926C32E /* LanguageCatalog.swift */; };
+		5D94758765B507994BDED9CE /* TinyASRWebEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */; };
+		6661D4419C90B70DD498A2DC /* TypingKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */; };
+		678EF02B2B7EAA8A046B0E43 /* GzipDecompressor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1316834259A46FBDA22A900 /* GzipDecompressor.swift */; };
+		6EC1BF6693C6F0D38D01268D /* InstallerGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0771D223EC30EB6DBD4036 /* InstallerGateView.swift */; };
+		712E3546100BD1CDD000572E /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 880A234BF2AB29333DC12E5B /* HomeView.swift */; };
+		762774B2C4AA270435A0C45F /* LegalCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD701744E3DFF09F8C2D5074 /* LegalCopy.swift */; };
+		7F004BD795E36EDC0B76449F /* LanguageCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48491D6E5A6785268926C32E /* LanguageCatalog.swift */; };
+		81E4F9591F6F662E1D373678 /* LICENSE-Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */; };
+		82ACCF78E2F9AE80380CB0AF /* VoiceKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005DDDC30381C331CEE1E55F /* VoiceKeyboardView.swift */; };
+		8646AF0BA44D10FA1C4B1C01 /* tinylid.bin in Resources */ = {isa = PBXBuildFile; fileRef = D12A40CA019A61CB03B1259D /* tinylid.bin */; };
+		8CFDF21FC3A1FF460B725568 /* TypingKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */; };
+		8DB96D6B7DDBC65858E029EC /* tinylid.bin in Resources */ = {isa = PBXBuildFile; fileRef = D12A40CA019A61CB03B1259D /* tinylid.bin */; };
+		8FDF216E71F91B47BC9171FC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 929E2CD988D0A68EFED23E1C /* PrivacyInfo.xcprivacy */; };
+		9321A76F107E3DA7072C3211 /* LegalCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD701744E3DFF09F8C2D5074 /* LegalCopy.swift */; };
+		99721DBBE76F1AA3D3C2CF7A /* LICENSE-Silero-MIT.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */; };
+		ABC1B7BC77767698935BA16D /* TinyASRKeyboardExt.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F8A9661EBA6450ABD5EA0EEC /* TinyASRKeyboardExt.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		B9F7429AB2F0BCE49CFE547B /* TinyASRWebEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */; };
+		C445D34680C625DABD6386C6 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7494250D8D46E9B788CB317D /* KeyboardViewController.swift */; };
+		C4AC759348B7AB36723D33BA /* VoiceKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005DDDC30381C331CEE1E55F /* VoiceKeyboardView.swift */; };
+		C580AC2128E8B8F1369DC200 /* tinypar.tpar in Resources */ = {isa = PBXBuildFile; fileRef = 6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */; };
+		C98AEEF60F1934BF9BA6B53D /* ModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */; };
+		CB8CAB2BB6E3E90EDBDF3A9F /* tinyasr.wasm in Resources */ = {isa = PBXBuildFile; fileRef = 03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */; };
+		D2B395BC11D7A85C26FECDCE /* LICENSE-Silero-MIT.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */; };
+		D55BCF789A51B271C2055384 /* SpokenPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */; };
+		E2525D9D857FC61E74B58865 /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 1523A6B11D871506061A1173 /* catalog.json */; };
+		E6952976C15DBB3616180943 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C850B6E8BFC3AB3D963B5486 /* Assets.xcassets */; };
+		E711AAC1BD7BD3904EEE7784 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 02718F5512A5018EF1B1A6A5 /* PrivacyInfo.xcprivacy */; };
+		FDF44DA331FEB3E87BE536A8 /* TinyASRApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8354644DD6E6BDFDA453D6E4 /* TinyASRApp.swift */; };
+		FE2A8EE71179A230CF180ACB /* LICENSE-Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CEB87CA5D7239DA7EF0423C4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A68CDD75B35984A6590C1094 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D051894064256297B36CC83C;
+			remoteInfo = TinyASRKeyboardExt;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		749B8DDAD094FD9A5962CD51 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				ABC1B7BC77767698935BA16D /* TinyASRKeyboardExt.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		005DDDC30381C331CEE1E55F /* VoiceKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceKeyboardView.swift; sourceTree = "<group>"; };
+		02718F5512A5018EF1B1A6A5 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		02E26DF20C4A8781816FCE0F /* TinyASR.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TinyASR.entitlements; sourceTree = "<group>"; };
+		03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */ = {isa = PBXFileReference; path = tinyasr.wasm; sourceTree = "<group>"; };
+		1523A6B11D871506061A1173 /* catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = catalog.json; sourceTree = "<group>"; };
+		1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelStore.swift; sourceTree = "<group>"; };
+		21507D7491A22AF7803D83F3 /* silero_vad.onnx */ = {isa = PBXFileReference; path = silero_vad.onnx; sourceTree = "<group>"; };
+		4742275C4A02B18221130D5E /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		48491D6E5A6785268926C32E /* LanguageCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageCatalog.swift; sourceTree = "<group>"; };
+		52E70BB8D63491DF477C08EB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRWebEngine.swift; sourceTree = "<group>"; };
+		6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-Silero-MIT.txt"; sourceTree = "<group>"; };
+		6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */ = {isa = PBXFileReference; path = tinypar.tpar; sourceTree = "<group>"; };
+		7437E29967AA42488131A62D /* TinyASRApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TinyASRApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7494250D8D46E9B788CB317D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		8354644DD6E6BDFDA453D6E4 /* TinyASRApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRApp.swift; sourceTree = "<group>"; };
+		880A234BF2AB29333DC12E5B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenPunctuation.swift; sourceTree = "<group>"; };
+		929E2CD988D0A68EFED23E1C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingKeysView.swift; sourceTree = "<group>"; };
+		AB0771D223EC30EB6DBD4036 /* InstallerGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerGateView.swift; sourceTree = "<group>"; };
+		AD701744E3DFF09F8C2D5074 /* LegalCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalCopy.swift; sourceTree = "<group>"; };
+		B1316834259A46FBDA22A900 /* GzipDecompressor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GzipDecompressor.swift; sourceTree = "<group>"; };
+		C850B6E8BFC3AB3D963B5486 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CADF1A2DDCFCB8FCC02CF639 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-Apache-2.0.txt"; sourceTree = "<group>"; };
+		D12A40CA019A61CB03B1259D /* tinylid.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = tinylid.bin; sourceTree = "<group>"; };
+		DE4DF6133F06ACD3BBAABCD8 /* LegalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalViews.swift; sourceTree = "<group>"; };
+		DF9DDF1FDBB572EEC7ED5826 /* LanguagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagesView.swift; sourceTree = "<group>"; };
+		F8A9661EBA6450ABD5EA0EEC /* TinyASRKeyboardExt.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TinyASRKeyboardExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		182AAD3E229E49DC0AADA860 /* assets */ = {
+			isa = PBXGroup;
+			children = (
+				21507D7491A22AF7803D83F3 /* silero_vad.onnx */,
+				03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */,
+				D12A40CA019A61CB03B1259D /* tinylid.bin */,
+				6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */,
+			);
+			name = assets;
+			path = ../shared/assets;
+			sourceTree = "<group>";
+		};
+		185FDBD952F4DA44CE39286E = {
+			isa = PBXGroup;
+			children = (
+				182AAD3E229E49DC0AADA860 /* assets */,
+				8CB41000E2AB5BB7398438E0 /* Config */,
+				E176ED69BF22DBCE83A114D6 /* Shared */,
+				26FDA0E1C67ED1B006322FE0 /* shared */,
+				FE1AF97FC0DECA84F9C2E8E5 /* TinyASRApp */,
+				69ED053E03CA8DA74C3D9A3C /* TinyASRKeyboard */,
+				27F0529822BD63F3A2B11D74 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		26FDA0E1C67ED1B006322FE0 /* shared */ = {
+			isa = PBXGroup;
+			children = (
+				1523A6B11D871506061A1173 /* catalog.json */,
+			);
+			name = shared;
+			path = ../shared;
+			sourceTree = "<group>";
+		};
+		27F0529822BD63F3A2B11D74 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7437E29967AA42488131A62D /* TinyASRApp.app */,
+				F8A9661EBA6450ABD5EA0EEC /* TinyASRKeyboardExt.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		69ED053E03CA8DA74C3D9A3C /* TinyASRKeyboard */ = {
+			isa = PBXGroup;
+			children = (
+				CADF1A2DDCFCB8FCC02CF639 /* Info.plist */,
+				7494250D8D46E9B788CB317D /* KeyboardViewController.swift */,
+				02718F5512A5018EF1B1A6A5 /* PrivacyInfo.xcprivacy */,
+				9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */,
+				005DDDC30381C331CEE1E55F /* VoiceKeyboardView.swift */,
+			);
+			path = TinyASRKeyboard;
+			sourceTree = "<group>";
+		};
+		8CB41000E2AB5BB7398438E0 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				4742275C4A02B18221130D5E /* Signing.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		AE17882FAF3E7A7E6E9C16C9 /* Licenses */ = {
+			isa = PBXGroup;
+			children = (
+				D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */,
+				6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */,
+			);
+			path = Licenses;
+			sourceTree = "<group>";
+		};
+		E176ED69BF22DBCE83A114D6 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B1316834259A46FBDA22A900 /* GzipDecompressor.swift */,
+				48491D6E5A6785268926C32E /* LanguageCatalog.swift */,
+				AD701744E3DFF09F8C2D5074 /* LegalCopy.swift */,
+				1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */,
+				894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */,
+				02E26DF20C4A8781816FCE0F /* TinyASR.entitlements */,
+				5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */,
+				AE17882FAF3E7A7E6E9C16C9 /* Licenses */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		FE1AF97FC0DECA84F9C2E8E5 /* TinyASRApp */ = {
+			isa = PBXGroup;
+			children = (
+				C850B6E8BFC3AB3D963B5486 /* Assets.xcassets */,
+				880A234BF2AB29333DC12E5B /* HomeView.swift */,
+				52E70BB8D63491DF477C08EB /* Info.plist */,
+				AB0771D223EC30EB6DBD4036 /* InstallerGateView.swift */,
+				DF9DDF1FDBB572EEC7ED5826 /* LanguagesView.swift */,
+				DE4DF6133F06ACD3BBAABCD8 /* LegalViews.swift */,
+				929E2CD988D0A68EFED23E1C /* PrivacyInfo.xcprivacy */,
+				8354644DD6E6BDFDA453D6E4 /* TinyASRApp.swift */,
+			);
+			path = TinyASRApp;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A472B55495F9898403E0AC3D /* TinyASRApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 73DD2B2EC4F166EAE497C604 /* Build configuration list for PBXNativeTarget "TinyASRApp" */;
+			buildPhases = (
+				5CFCE71D3C04A163702FDA80 /* Sources */,
+				8EA9C790EA0C01901FCF49FA /* Resources */,
+				749B8DDAD094FD9A5962CD51 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D9EDD2F837258C0E57E0A33D /* PBXTargetDependency */,
+			);
+			name = TinyASRApp;
+			packageProductDependencies = (
+			);
+			productName = TinyASRApp;
+			productReference = 7437E29967AA42488131A62D /* TinyASRApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D051894064256297B36CC83C /* TinyASRKeyboardExt */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BE02158624DDBFD016B37554 /* Build configuration list for PBXNativeTarget "TinyASRKeyboardExt" */;
+			buildPhases = (
+				F3ABF75D518253BF497F33B3 /* Sources */,
+				42AE206A7CC610A0E838C566 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TinyASRKeyboardExt;
+			packageProductDependencies = (
+			);
+			productName = TinyASRKeyboardExt;
+			productReference = F8A9661EBA6450ABD5EA0EEC /* TinyASRKeyboardExt.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A68CDD75B35984A6590C1094 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A472B55495F9898403E0AC3D = {
+						ProvisioningStyle = Automatic;
+					};
+					D051894064256297B36CC83C = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 4AC8950482BD906CF4E22B8C /* Build configuration list for PBXProject "TinyASRKeyboard" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 185FDBD952F4DA44CE39286E;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 27F0529822BD63F3A2B11D74 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A472B55495F9898403E0AC3D /* TinyASRApp */,
+				D051894064256297B36CC83C /* TinyASRKeyboardExt */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		42AE206A7CC610A0E838C566 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FE2A8EE71179A230CF180ACB /* LICENSE-Apache-2.0.txt in Resources */,
+				D2B395BC11D7A85C26FECDCE /* LICENSE-Silero-MIT.txt in Resources */,
+				E711AAC1BD7BD3904EEE7784 /* PrivacyInfo.xcprivacy in Resources */,
+				0103A8FA32F336A38F6CD6CE /* catalog.json in Resources */,
+				442BD3BACDFC5568A948767E /* silero_vad.onnx in Resources */,
+				0D2EF53F5AC6E54528F5F9F2 /* tinyasr.wasm in Resources */,
+				8646AF0BA44D10FA1C4B1C01 /* tinylid.bin in Resources */,
+				C580AC2128E8B8F1369DC200 /* tinypar.tpar in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8EA9C790EA0C01901FCF49FA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E6952976C15DBB3616180943 /* Assets.xcassets in Resources */,
+				81E4F9591F6F662E1D373678 /* LICENSE-Apache-2.0.txt in Resources */,
+				99721DBBE76F1AA3D3C2CF7A /* LICENSE-Silero-MIT.txt in Resources */,
+				8FDF216E71F91B47BC9171FC /* PrivacyInfo.xcprivacy in Resources */,
+				E2525D9D857FC61E74B58865 /* catalog.json in Resources */,
+				27CCAE6EB4209099D450A659 /* silero_vad.onnx in Resources */,
+				CB8CAB2BB6E3E90EDBDF3A9F /* tinyasr.wasm in Resources */,
+				8DB96D6B7DDBC65858E029EC /* tinylid.bin in Resources */,
+				1357DBBF6A9382346F159627 /* tinypar.tpar in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5CFCE71D3C04A163702FDA80 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				678EF02B2B7EAA8A046B0E43 /* GzipDecompressor.swift in Sources */,
+				712E3546100BD1CDD000572E /* HomeView.swift in Sources */,
+				6EC1BF6693C6F0D38D01268D /* InstallerGateView.swift in Sources */,
+				7F004BD795E36EDC0B76449F /* LanguageCatalog.swift in Sources */,
+				2C757C232609C4FCBC1ACF4D /* LanguagesView.swift in Sources */,
+				9321A76F107E3DA7072C3211 /* LegalCopy.swift in Sources */,
+				21A98BA5E092E0E7E4506768 /* LegalViews.swift in Sources */,
+				C98AEEF60F1934BF9BA6B53D /* ModelStore.swift in Sources */,
+				4CE49B09937B9CC68DE6AE70 /* SpokenPunctuation.swift in Sources */,
+				FDF44DA331FEB3E87BE536A8 /* TinyASRApp.swift in Sources */,
+				5D94758765B507994BDED9CE /* TinyASRWebEngine.swift in Sources */,
+				6661D4419C90B70DD498A2DC /* TypingKeysView.swift in Sources */,
+				82ACCF78E2F9AE80380CB0AF /* VoiceKeyboardView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F3ABF75D518253BF497F33B3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				116716A452BE6FA57380104F /* GzipDecompressor.swift in Sources */,
+				C445D34680C625DABD6386C6 /* KeyboardViewController.swift in Sources */,
+				57C55D8EE06CAB31B05A0C78 /* LanguageCatalog.swift in Sources */,
+				762774B2C4AA270435A0C45F /* LegalCopy.swift in Sources */,
+				24E4CCCA2B2BCC23325B1CC3 /* ModelStore.swift in Sources */,
+				D55BCF789A51B271C2055384 /* SpokenPunctuation.swift in Sources */,
+				B9F7429AB2F0BCE49CFE547B /* TinyASRWebEngine.swift in Sources */,
+				8CFDF21FC3A1FF460B725568 /* TypingKeysView.swift in Sources */,
+				C4AC759348B7AB36723D33BA /* VoiceKeyboardView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D9EDD2F837258C0E57E0A33D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D051894064256297B36CC83C /* TinyASRKeyboardExt */;
+			targetProxy = CEB87CA5D7239DA7EF0423C4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0873D132C13CA9BDF0724BE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4742275C4A02B18221130D5E /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Shared/TinyASR.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = TinyASRApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = "-lz";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr;
+				PRODUCT_NAME = TinyASR;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4311373CD291681AC3E81771 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5EA98EF4B5DB12E764399D6C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4742275C4A02B18221130D5E /* Signing.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Shared/TinyASR.entitlements;
+				INFOPLIST_FILE = TinyASRKeyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				OTHER_LDFLAGS = "-lz";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr.keyboard;
+				PRODUCT_NAME = TinyASRKeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		943628CA83435F2C94A4ABF4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4742275C4A02B18221130D5E /* Signing.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Shared/TinyASR.entitlements;
+				INFOPLIST_FILE = TinyASRKeyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				OTHER_LDFLAGS = "-lz";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr.keyboard;
+				PRODUCT_NAME = TinyASRKeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C3DBA251D2BF240E88ED27C5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4742275C4A02B18221130D5E /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Shared/TinyASR.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = TinyASRApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = "-lz";
+				PRODUCT_BUNDLE_IDENTIFIER = com.jasonpraful.tinyasr;
+				PRODUCT_NAME = TinyASR;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FB105A5480143B6679A3EA25 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4AC8950482BD906CF4E22B8C /* Build configuration list for PBXProject "TinyASRKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB105A5480143B6679A3EA25 /* Debug */,
+				4311373CD291681AC3E81771 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		73DD2B2EC4F166EAE497C604 /* Build configuration list for PBXNativeTarget "TinyASRApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C3DBA251D2BF240E88ED27C5 /* Debug */,
+				0873D132C13CA9BDF0724BE1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BE02158624DDBFD016B37554 /* Build configuration list for PBXNativeTarget "TinyASRKeyboardExt" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				943628CA83435F2C94A4ABF4 /* Debug */,
+				5EA98EF4B5DB12E764399D6C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A68CDD75B35984A6590C1094 /* Project object */;
+}

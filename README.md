@@ -1,0 +1,85 @@
+# TinyASR Keyboard
+
+TinyASR is an on-device keyboard for iPhone, iPad, and Android. It types letters, numbers, and punctuation, and it can dictate speech to text on the device.
+
+Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs download on demand from Hugging Face after the user confirms the size, and they stay on the device.
+
+## Features
+
+- Type with a QWERTY keyboard, numbers, and symbols
+- Hold or tap the mic to dictate
+- Insert the transcript into the current text field
+- Switch back to the system keyboard, or hide the keyboard
+- Download only the language packs you need
+
+On iOS, typing works without Allow Full Access and without a network connection. Dictation needs Allow Full Access, Microphone permission, and a downloaded language pack.
+
+## Privacy
+
+Audio, transcripts, and typed text stay on the device. TinyASR does not run a transcription server and does not create an account.
+
+When a language pack is downloaded, Hugging Face receives ordinary HTTPS request metadata such as the IP address. The privacy policy describes that request:
+
+- Privacy: https://jasonpraful.github.io/tinyasr/privacy.html
+- Terms: https://jasonpraful.github.io/tinyasr/terms.html
+- Support: https://jasonpraful.github.io/tinyasr/support.html
+
+## Repository layout
+
+- `ios/` — SwiftUI companion app and keyboard extension, generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+- `android/` — Jetpack Compose companion app, `InputMethodService`, and JNI bridge
+- `shared/catalog.json` — language-pack catalog
+- `shared/assets/` — core runtime files (`tinyasr.wasm`, `silero_vad.onnx`, `tinylid.bin`, `tinypar.tpar`)
+- `scripts/prepare-android-tinyasr.sh` — builds `libtinyasr.a` for Android ABIs
+- `docs/` — privacy policy, terms, support, and App Store notes
+
+Language-pack model files are not stored in this repository.
+
+## Build
+
+### iOS
+
+Requirements: macOS, Xcode 16 or later, XcodeGen, iOS 17 or later.
+
+```bash
+cp ios/Config/Signing.xcconfig.example ios/Config/Signing.xcconfig
+# Edit ios/Config/Signing.xcconfig and set DEVELOPMENT_TEAM to your Team ID.
+
+cd ios
+xcodegen generate
+open TinyASRKeyboard.xcodeproj
+```
+
+The official App Store bundle IDs are `com.jasonpraful.tinyasr` and `com.jasonpraful.tinyasr.keyboard`. A fork needs its own bundle IDs, App Group, and signing team. `ios/ExportOptions-appstore.plist` also contains the App Store export team ID and must be updated for another account.
+
+### Android
+
+Requirements: Android Studio or a local Android SDK, NDK 27.1, CMake 3.22.1, and Rust if you need to rebuild the native TinyASR library.
+
+```bash
+cp android/local.properties.example android/local.properties
+# Set sdk.dir to your Android SDK.
+
+./scripts/prepare-android-tinyasr.sh arm64-v8a armeabi-v7a x86_64
+
+cd android
+./gradlew assembleDebug
+```
+
+`scripts/prepare-android-tinyasr.sh` clones the Apache-2.0 TinyASR sources into `third_party/`, which is gitignored.
+
+## License
+
+This project is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Third-party components keep their own licenses:
+
+- TinyASR models and runtime: Apache-2.0
+- Silero VAD: MIT
+- YODAS training data: CC BY 3.0, with the attribution in NOTICE
+
+The Apache License does not grant trademark rights. Do not use third-party product names or logos in a way that implies endorsement.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports are described in [SECURITY.md](SECURITY.md).

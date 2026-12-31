@@ -1,0 +1,1034 @@
+import AVFoundation
+import Foundation
+import OSLog
+import UIKit
+import WebKit
+
+private let engineLog = Logger(subsystem: "com.jasonpraful.tinyasr", category: "engine")
+
+/// Zero-cold-start TinyASR engine running inside a hidden 2x2 WKWebView.
+///
+/// Microphone audio is captured as raw 16 kHz PCM, matching Telegram's TinyASR
+/// demo. The session uses Silero VAD, tinypar, punctuation, timestamps, and
+/// end-of-turn internally. Auto-Detect runs tinylid on VAD speech, including
+/// inside a single multilingual pack such as en-ru-uk.
+@MainActor
+final class TinyASRWebEngine: NSObject, ObservableObject {
+    enum State: Equatable {
+        case booting
+        case ready
+        case loadingModel(String)
+        case listening
+        case finalizing
+        case error(String)
+    }
+
+    @Published private(set) var state: State = .booting
+    @Published private(set) var livePartial: String = ""
+    @Published private(set) var sessionText: String = ""
+    @Published private(set) var audioLevel: Float = 0
+    @Published private(set) var loadedPackID: String?
+    @Published private(set) var detectedLanguage: String?
+
+    var onCommittedText: ((String) -> Void)?
+    var onReplacedText: ((String) -> Void)?
+    var onFinalizedText: ((String) -> Void)?
+
+    private var webView: WKWebView?
+    private var isPageLoaded = false
+    private var isEngineReady = false
+    private let store: ModelStore
+    private var pendingStartAfterReady = false
+    private var pendingContext: String = ""
+
+    init(store: ModelStore = .shared) {
+        self.store = store
+        super.init()
+    }
+
+    func mount(in hostView: UIView) {
+        guard webView == nil else { return }
+
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(WeakScriptHandler(self), name: "tinyasr")
+        engineLog.info("Mounting TinyASR WKWebView engine")
+
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 2, height: 2), configuration: config)
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.isUserInteractionEnabled = false
+        wv.alpha = 0.02
+        hostView.addSubview(wv)
+        self.webView = wv
+
+        // Load on a secure origin so navigator.mediaDevices.getUserMedia is permitted.
+        wv.loadHTMLString(Self.engineHTML, baseURL: URL(string: "https://keyboard.tinyasr.local/"))
+    }
+
+    func unmount() {
+        stopDictation()
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "tinyasr")
+        webView?.removeFromSuperview()
+        webView = nil
+        isPageLoaded = false
+        isEngineReady = false
+    }
+
+    func startDictation(context: String = "") {
+        pendingContext = context
+        guard let resolved = store.resolvedPackAndLanguage() else {
+            state = .error("Download a language pack in the TinyASR app first.")
+            return
+        }
+
+        if !isEngineReady {
+            pendingStartAfterReady = true
+            state = .booting
+            return
+        }
+
+        livePartial = ""
+        sessionText = ""
+        audioLevel = 0
+        detectedLanguage = nil
+
+        let downloadedMap = Dictionary(
+            uniqueKeysWithValues: store.downloadedPacks.flatMap { pack in
+                pack.langs.map { ($0, pack.file) }
+            }
+        )
+        let payload: [String: Any] = [
+            "file": resolved.pack.file,
+            "packID": resolved.pack.id,
+            "lang": resolved.lang,
+            "autoDetect": store.autoDetectEnabled && store.selectedLanguage == "auto" && store.downloadedLanguageCodes.count > 1,
+            "downloadedMap": downloadedMap,
+            "context": String(context.suffix(400)),
+        ]
+
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
+              let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
+
+        activateCaptureSession()
+        state = loadedPackID == resolved.pack.id ? .listening : .loadingModel(resolved.pack.name)
+        engineLog.info("Starting dictation pack=\(resolved.pack.id, privacy: .public) lang=\(resolved.lang, privacy: .public)")
+        // tinyasrStart is async. Returning a Promise makes WKWebView raise
+        // "JavaScript execution returned a result of an unsupported type".
+        evaluateJS("void window.tinyasrStart(\(jsonStr))", label: "tinyasrStart", reportFailure: true)
+    }
+
+    func stopDictation() {
+        pendingStartAfterReady = false
+        guard state == .listening || isLoadingModel else { return }
+        state = .finalizing
+        evaluateJS("void window.tinyasrStop()", label: "tinyasrStop")
+    }
+
+    private func evaluateJS(_ script: String, label: String, reportFailure: Bool = false) {
+        webView?.evaluateJavaScript(script) { [weak self] _, error in
+            guard let self else { return }
+            if let error {
+                let message = Self.describeJSError(error)
+                engineLog.error("JS \(label, privacy: .public) failed: \(message, privacy: .public)")
+                if reportFailure {
+                    Task { @MainActor in
+                        self.state = .error(message)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func describeJSError(_ error: Error) -> String {
+        let ns = error as NSError
+        if let message = ns.userInfo["WKJavaScriptExceptionMessage"] as? String, !message.isEmpty {
+            let line = ns.userInfo["WKJavaScriptExceptionLineNumber"] ?? "?"
+            let column = ns.userInfo["WKJavaScriptExceptionColumnNumber"] ?? "?"
+            return "\(message) (line \(line):\(column))"
+        }
+        return error.localizedDescription
+    }
+
+    private var isLoadingModel: Bool {
+        if case .loadingModel = state { return true }
+        return false
+    }
+
+    private func activateCaptureSession() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .measurement,
+                options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothHFP]
+            )
+            try session.setActive(true)
+            engineLog.info("Capture session active rate=\(session.sampleRate, privacy: .public)")
+        } catch {
+            engineLog.error("Capture session failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func deactivateCaptureSession() {
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        } catch {
+            engineLog.error("Capture session deactivate failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+
+extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isPageLoaded = true
+        engineLog.info("WKWebView finished loading engine HTML")
+        evaluateJS("void window.tinyasrBoot()", label: "tinyasrBoot", reportFailure: true)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        engineLog.error("WKWebView navigation failed: \(error.localizedDescription, privacy: .public)")
+        state = .error(error.localizedDescription)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        engineLog.error("WKWebView provisional navigation failed: \(error.localizedDescription, privacy: .public)")
+        state = .error(error.localizedDescription)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) {
+        decisionHandler(type == .microphone ? .grant : .deny)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        engineLog.error("WKWebView content process terminated; reloading engine")
+        isEngineReady = false
+        loadedPackID = nil
+        state = .booting
+        webView.loadHTMLString(Self.engineHTML, baseURL: URL(string: "https://keyboard.tinyasr.local/"))
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let type = body["type"] as? String else { return }
+
+        switch type {
+        case "log":
+            let level = body["level"] as? String ?? "info"
+            let message = body["message"] as? String ?? ""
+            if level == "error" {
+                engineLog.error("JS: \(message, privacy: .public)")
+            } else {
+                engineLog.info("JS: \(message, privacy: .public)")
+            }
+        case "loadAsset":
+            if let reqID = body["id"] as? Int,
+               let bucket = body["bucket"] as? String,
+               let filename = body["filename"] as? String {
+                deliverAsset(reqID: reqID, bucket: bucket, filename: filename)
+            }
+        case "ready":
+            engineLog.info("TinyASR WASM engine ready")
+            isEngineReady = true
+            state = .ready
+            if pendingStartAfterReady {
+                pendingStartAfterReady = false
+                startDictation(context: pendingContext)
+            }
+        case "modelLoaded":
+            loadedPackID = body["packID"] as? String
+            if state != .finalizing { state = .listening }
+        case "listening":
+            state = .listening
+        case "level":
+            if let lvl = body["value"] as? Double {
+                audioLevel = Float(lvl)
+            }
+        case "language":
+            if let lang = body["lang"] as? String, !lang.isEmpty {
+                detectedLanguage = lang
+                store.rememberDetectedLanguage(lang)
+            }
+        case "eou":
+            break
+        case "partial":
+            livePartial = SpokenPunctuation.apply(body["text"] as? String ?? "")
+        case "commit":
+            let text = SpokenPunctuation.apply(body["text"] as? String ?? "")
+            if !text.isEmpty {
+                livePartial = ""
+                if sessionText.isEmpty {
+                    sessionText = text
+                } else if text.hasPrefix("\n") || sessionText.hasSuffix("\n") {
+                    sessionText += text
+                } else {
+                    sessionText += " " + text
+                }
+                onCommittedText?(sessionText)
+            }
+        case "replace":
+            let text = SpokenPunctuation.apply(body["text"] as? String ?? "")
+            if !text.isEmpty {
+                livePartial = ""
+                sessionText = text
+                onReplacedText?(text)
+            }
+        case "stopped":
+            if let lang = body["lang"] as? String, !lang.isEmpty {
+                detectedLanguage = lang
+                store.rememberDetectedLanguage(lang)
+            }
+            let raw = (body["text"] as? String ?? sessionText)
+            let finalText = SpokenPunctuation.apply(
+                raw.isEmpty ? sessionText : raw,
+                words: SpokenPunctuation.words(from: body["words"]),
+                eouProbability: SpokenPunctuation.eouProbability(from: body["eou"])
+            )
+            audioLevel = 0
+            livePartial = ""
+            if !finalText.isEmpty {
+                sessionText = finalText
+            }
+            state = .ready
+            deactivateCaptureSession()
+            if !finalText.isEmpty {
+                onFinalizedText?(finalText)
+            }
+        case "error":
+            let msg = body["message"] as? String ?? "Speech engine error"
+            engineLog.error("Engine error: \(msg, privacy: .public)")
+            audioLevel = 0
+            state = .error(msg)
+            deactivateCaptureSession()
+        default:
+            break
+        }
+    }
+
+    private func deliverAsset(reqID: Int, bucket: String, filename: String) {
+        let targetURL: URL?
+        if bucket == "core" {
+            let name = (filename as NSString).deletingPathExtension
+            let ext = (filename as NSString).pathExtension
+            targetURL = Bundle.main.url(forResource: name, withExtension: ext)
+        } else if bucket == "models" {
+            targetURL = store.modelsDirectory.appendingPathComponent(filename)
+        } else {
+            targetURL = nil
+        }
+
+        guard let fileURL = targetURL,
+              let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe) else {
+            engineLog.error("Missing asset \(bucket, privacy: .public)/\(filename, privacy: .public)")
+            evaluateJS("window.__tinyasrAssetFail(\(reqID), \"Missing asset: \(filename)\")", label: "assetFail")
+            return
+        }
+
+        engineLog.info("Delivering asset \(filename, privacy: .public) (\(data.count) bytes)")
+        Task { @MainActor in
+            await self.deliverAssetChunks(reqID: reqID, data: data)
+        }
+    }
+
+    private func deliverAssetChunks(reqID: Int, data: Data) async {
+        let total = data.count
+        let chunkSize = 512 * 1024
+        do {
+            try await evaluateJSAsync("window.__tinyasrAssetBegin(\(reqID), \(total))", label: "assetBegin")
+            var offset = 0
+            while offset < total {
+                let end = min(offset + chunkSize, total)
+                let b64 = data[offset..<end].base64EncodedString()
+                try await evaluateJSAsync(
+                    "window.__tinyasrAssetChunk(\(reqID), \(offset), \"\(b64)\")",
+                    label: "assetChunk"
+                )
+                offset = end
+            }
+            try await evaluateJSAsync("window.__tinyasrAssetDone(\(reqID))", label: "assetDone")
+        } catch {
+            let message = Self.describeJSError(error)
+            engineLog.error("Asset delivery failed: \(message, privacy: .public)")
+            evaluateJS("window.__tinyasrAssetFail(\(reqID), \"Asset delivery failed\")", label: "assetFail")
+        }
+    }
+
+    private func evaluateJSAsync(_ script: String, label: String) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            guard let webView else {
+                continuation.resume(throwing: NSError(domain: "TinyASR", code: 1, userInfo: [NSLocalizedDescriptionKey: "Engine web view is not mounted"]))
+                return
+            }
+            webView.evaluateJavaScript(script) { _, error in
+                if let error {
+                    engineLog.error("JS \(label, privacy: .public) failed: \(Self.describeJSError(error), privacy: .public)")
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+}
+
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+extension TinyASRWebEngine {
+    /// Embedded TinyASR runner. Audio is 16 kHz mono float in [-1, 1], matching the library.
+    private static let engineHTML: String = """
+    <!doctype html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body>
+    <script>
+    const post = (obj) => window.webkit.messageHandlers.tinyasr.postMessage(obj);
+    const log = (level, message) => post({ type: "log", level, message: String(message) });
+    window.addEventListener("error", (event) => {
+      const message = event.error ? String(event.error) : String(event.message || "JavaScript error");
+      log("error", message + " @ " + (event.lineno || "?") + ":" + (event.colno || "?"));
+      post({ type: "error", message: "JS: " + message });
+    });
+    window.addEventListener("unhandledrejection", (event) => {
+      const message = String(event.reason || "Unhandled promise rejection");
+      log("error", "unhandledrejection " + message);
+      post({ type: "error", message: "JS: " + message });
+    });
+    let ex = null, MEM = null;
+    let vadBytes = null, paraBytes = null;
+    let loadedFile = null, loadedModelPtr = 0;
+    let lidHandle = 0, lidLangs = [];
+    let sessionPtr = 0;
+    let mediaStream = null, audioCtx = null, procNode = null, workletNode = null;
+    let running = false;
+    let collectedChunks = [];
+    let heardChunks = [];
+    let recordedChunks = [];
+    let pcmQueue = [];
+    let paraWords = [];
+    let autoDetectPending = false;
+    let detecting = false;
+    let heardSamples = 0;
+    let lidStep = 0;
+    let lidConfirmed = false;
+    let lastEou = null;
+    const LID_AT = [[1, 0.85], [2, 0.75], [5, 0.6], [10, 0.6], [20, 0.6]];
+    const LID_MOVE = 0.4;
+    let activeConfig = null;
+    let resampleState = { t: 0, prev: 0, prevFiltered: 0 };
+    let firstPcmLogged = false;
+    let draining = false;
+    let drainWaiters = [];
+    let lastLevelPost = 0;
+    let emitLive = true;
+
+    const mem = () => new Uint8Array(ex.memory.buffer);
+    function readStr(p) {
+      if (!p) return "";
+      const m = mem();
+      let e = p;
+      while (m[e]) e++;
+      return new TextDecoder().decode(m.slice(p, e));
+    }
+    function allocBytes(u8) {
+      const p = ex.tinyasr_alloc(u8.length);
+      mem().set(u8, p);
+      return [p, u8.length];
+    }
+    function allocCStr(s) {
+      return allocBytes(new TextEncoder().encode(s + "\\0"));
+    }
+    function freeBuf([p, n]) { ex.tinyasr_dealloc(p, n); }
+    function withF32(f32, fn) {
+      const p = ex.tinyasr_alloc(f32.length * 4);
+      new Float32Array(ex.memory.buffer, p, f32.length).set(f32);
+      try { return fn(p); } finally { ex.tinyasr_dealloc(p, f32.length * 4); }
+    }
+
+    let nextAssetID = 1;
+    const assetReqs = new Map();
+
+    window.__tinyasrAssetBegin = (id, total) => {
+      const r = assetReqs.get(id);
+      if (r) r.buf = new Uint8Array(total);
+    };
+    window.__tinyasrAssetChunk = (id, offset, b64) => {
+      const r = assetReqs.get(id);
+      if (!r || !r.buf) return;
+      const bin = atob(b64);
+      const buf = r.buf;
+      for (let i = 0; i < bin.length; i++) buf[offset + i] = bin.charCodeAt(i);
+    };
+    window.__tinyasrAssetDone = (id) => {
+      const r = assetReqs.get(id);
+      if (!r) return;
+      assetReqs.delete(id);
+      r.resolve(r.buf);
+    };
+    window.__tinyasrAssetFail = (id, msg) => {
+      const r = assetReqs.get(id);
+      if (!r) return;
+      assetReqs.delete(id);
+      r.reject(new Error(msg));
+    };
+
+    function fetchBytes(bucket, filename) {
+      return new Promise((resolve, reject) => {
+        const id = nextAssetID++;
+        assetReqs.set(id, { resolve, reject, buf: null });
+        post({ type: "loadAsset", id, bucket, filename });
+      });
+    }
+
+    window.tinyasrBoot = async () => {
+      log("info", "tinyasrBoot start");
+      try {
+        const [wasmBuf, vad, para, lid] = await Promise.all([
+          fetchBytes("core", "tinyasr.wasm"),
+          fetchBytes("core", "silero_vad.onnx"),
+          fetchBytes("core", "tinypar.tpar"),
+          fetchBytes("core", "tinylid.bin").catch(() => null),
+        ]);
+        vadBytes = vad;
+        paraBytes = para;
+        const now = () => performance.now() / 1000;
+        const inst = await WebAssembly.instantiate(wasmBuf, { env: { now } });
+        ex = inst.instance.exports;
+        MEM = ex.memory;
+
+        if (lid && ex.tinylid_load) {
+          const p = ex.tinylid_alloc(lid.length);
+          mem().set(lid, p);
+          lidHandle = ex.tinylid_load(p, lid.length);
+          ex.tinylid_dealloc(p, lid.length);
+          if (lidHandle) {
+            if (ex.tinylid_set_vad) {
+              const vp = ex.tinylid_alloc(vadBytes.length);
+              mem().set(vadBytes, vp);
+              ex.tinylid_set_vad(lidHandle, vp, vadBytes.length);
+              ex.tinylid_dealloc(vp, vadBytes.length);
+            }
+            const count = ex.tinylid_num_languages(lidHandle);
+            lidLangs = [];
+            for (let i = 0; i < count; i++) lidLangs.push(readStr(ex.tinylid_language(lidHandle, i)));
+          }
+        }
+        log("info", "tinyasrBoot ready");
+        post({ type: "ready" });
+      } catch (err) {
+        log("error", "tinyasrBoot failed: " + String(err));
+        post({ type: "error", message: String(err) });
+      }
+    };
+
+    async function ensureModelLoaded(file, packID) {
+      if (loadedFile === file && loadedModelPtr) return;
+      if (loadedModelPtr) {
+        ex.tinyasr_free(loadedModelPtr);
+        loadedModelPtr = 0;
+        loadedFile = null;
+      }
+      const modelBytes = await fetchBytes("models", file);
+      const a = allocBytes(modelBytes);
+      const v = allocBytes(vadBytes);
+      const err = ex.tinyasr_alloc(256);
+      const m = ex.tinyasr_load(a[0], a[1], v[0], v[1], err, 256);
+      freeBuf(a); freeBuf(v);
+      const errMsg = readStr(err);
+      ex.tinyasr_dealloc(err, 256);
+      if (!m) throw new Error(errMsg || "Could not load " + file);
+      if (paraBytes && ex.tinyasr_set_para) {
+        const pb = allocBytes(paraBytes);
+        const pe = ex.tinyasr_alloc(256);
+        ex.tinyasr_set_para(m, pb[0], pb[1], pe, 256);
+        freeBuf(pb); ex.tinyasr_dealloc(pe, 256);
+      }
+      loadedModelPtr = m;
+      loadedFile = file;
+      post({ type: "modelLoaded", packID });
+    }
+
+    function applyContext() {
+      if (!sessionPtr || !ex.tinyasr_session_set_context || !activeConfig) return;
+      const ctx = (activeConfig.context || "").trim();
+      if (!ctx) return;
+      const t = allocCStr(ctx);
+      ex.tinyasr_session_set_context(sessionPtr, t[0], 0, 0, 0);
+      freeBuf(t);
+    }
+
+    function openSession(lang) {
+      if (sessionPtr) { ex.tinyasr_session_free(sessionPtr); sessionPtr = 0; }
+      const l = allocCStr(lang);
+      const err = ex.tinyasr_alloc(512);
+      mem()[err] = 0;
+      // beam 0 = library default 4 for the full-context finish pass
+      const s = ex.tinyasr_session_new(loadedModelPtr, l[0], ex.tinyasr_clock(), 0, 0, err, 512);
+      const errMsg = readStr(err);
+      freeBuf(l); ex.tinyasr_dealloc(err, 512);
+      if (!s) throw new Error(errMsg || "Could not create TinyASR session for " + lang);
+      sessionPtr = s;
+      applyContext();
+    }
+
+    function joinWords(ws) {
+      return (ws || []).map((w, i) => {
+        if (w.text === "\\n" || w.text === "\\n\\n") return w.text;
+        return (i && !w.join ? " " : "") + (w.text || "");
+      }).join("").trim();
+    }
+
+    function handleEvents(events) {
+      if (!Array.isArray(events)) return;
+      for (const ev of events) {
+        if (ev.type === "partial") {
+          const text = joinWords([...(ev.open || []), ...(ev.tail || [])]);
+          if (emitLive) post({ type: "partial", text });
+        } else if (ev.type === "commit") {
+          const words = ev.words || [];
+          const chunkText = joinWords(words);
+          paraWords.push(...words);
+          if (emitLive && chunkText) post({ type: "commit", text: chunkText });
+        } else if (ev.type === "replace") {
+          paraWords = [...(ev.words || [])];
+          const fullText = joinWords(paraWords);
+          if (emitLive && fullText) post({ type: "replace", text: fullText });
+        } else if (ev.type === "eou") {
+          lastEou = { at: ev.at, p: ev.p };
+          post({ type: "eou", at: ev.at, p: ev.p });
+        }
+      }
+    }
+
+    function mergeChunks(chunks) {
+      const total = chunks.reduce((s, c) => s + c.length, 0);
+      const merged = new Float32Array(total);
+      let off = 0;
+      for (const c of chunks) { merged.set(c, off); off += c.length; }
+      return merged;
+    }
+
+    function speechOnly(pcm) {
+      if (!pcm || !pcm.length) return new Float32Array(0);
+      if (!lidHandle || !ex.tinylid_speech) return pcm;
+      const a = ex.tinylid_alloc(pcm.length * 4);
+      new Float32Array(ex.memory.buffer, a, pcm.length).set(pcm);
+      const out = ex.tinylid_alloc(pcm.length * 4);
+      const n = Number(ex.tinylid_speech(lidHandle, a, pcm.length, out));
+      let speech = new Float32Array(0);
+      if (n > 0) speech = new Float32Array(ex.memory.buffer, out, n).slice();
+      ex.tinylid_dealloc(a, pcm.length * 4);
+      ex.tinylid_dealloc(out, pcm.length * 4);
+      return speech;
+    }
+
+    function detectLanguage(pcm) {
+      if (!lidHandle || !pcm || !pcm.length) return null;
+      const candidates = Object.keys((activeConfig && activeConfig.downloadedMap) || {}).join(",");
+      const a = ex.tinylid_alloc(pcm.length * 4);
+      new Float32Array(ex.memory.buffer, a, pcm.length).set(pcm);
+      if (ex.tinylid_detect && candidates) {
+        const langPtr = ex.tinylid_alloc(32);
+        const pPtr = ex.tinylid_alloc(4);
+        const candBytes = new TextEncoder().encode(candidates + "\\0");
+        const candPtr = ex.tinylid_alloc(candBytes.length);
+        mem().set(candBytes, candPtr);
+        const rc = ex.tinylid_detect(lidHandle, a, pcm.length, candPtr, langPtr, 32, pPtr);
+        const lang = readStr(langPtr);
+        const p = new Float32Array(ex.memory.buffer, pPtr, 1)[0];
+        ex.tinylid_dealloc(candPtr, candBytes.length);
+        ex.tinylid_dealloc(a, pcm.length * 4);
+        ex.tinylid_dealloc(langPtr, 32);
+        ex.tinylid_dealloc(pPtr, 4);
+        if (rc === 1 && lang && lang !== "nospeech" && lang !== "other") return { lang, p };
+        return null;
+      }
+      const o = ex.tinylid_alloc(lidLangs.length * 4);
+      const rc = ex.tinylid_predict(lidHandle, a, pcm.length, 16000, 0, o);
+      const probs = new Float32Array(ex.memory.buffer, o, lidLangs.length).slice();
+      ex.tinylid_dealloc(a, pcm.length * 4);
+      ex.tinylid_dealloc(o, lidLangs.length * 4);
+      if (rc !== 0) return null;
+      let bestLang = null, bestProb = 0.25;
+      const dlMap = (activeConfig && activeConfig.downloadedMap) || {};
+      for (let i = 0; i < lidLangs.length; i++) {
+        const code = lidLangs[i];
+        if (dlMap[code] && probs[i] > bestProb) {
+          bestProb = probs[i];
+          bestLang = code;
+        }
+      }
+      return bestLang ? { lang: bestLang, p: bestProb } : null;
+    }
+
+    function pushSession(pcm) {
+      if (!sessionPtr || !pcm || !pcm.length) return;
+      const json = readStr(withF32(pcm, p => ex.tinyasr_session_push(sessionPtr, p, pcm.length)));
+      if (json) handleEvents(JSON.parse(json));
+    }
+
+    async function switchLanguage(lang, verdict) {
+      const dlMap = (activeConfig && activeConfig.downloadedMap) || {};
+      const file = dlMap[lang] || activeConfig.file;
+      log("info", "tinylid switched " + activeConfig.lang + " -> " + lang + " p=" + (verdict ? verdict.p.toFixed(2) : "0"));
+      activeConfig.lang = lang;
+      activeConfig.file = file;
+      await ensureModelLoaded(file, file.replace(".tzf", ""));
+      paraWords = [];
+      lastEou = null;
+      openSession(lang);
+      const replay = mergeChunks(recordedChunks);
+      collectedChunks = [];
+      pcmQueue = [];
+      if (replay.length) pushSession(replay);
+      post({ type: "language", lang });
+    }
+
+    async function maybeCheckLanguage(finalCheck) {
+      if (!autoDetectPending || detecting || !activeConfig) return;
+      const raw = mergeChunks(recordedChunks);
+      const speech = speechOnly(raw);
+      const heard = speech.length ? speech : raw;
+      const sec = heard.length / 16000;
+      let minP = 0.6;
+      if (!finalCheck) {
+        if (lidStep >= LID_AT.length) return;
+        const need = LID_AT[lidStep][0];
+        minP = LID_AT[lidStep][1];
+        if (sec < need) return;
+      } else {
+        if (lidConfirmed || sec < 0.5) return;
+      }
+      detecting = true;
+      try {
+        if (!finalCheck) lidStep += 1;
+        const window = heard.slice(0, Math.min(heard.length, 30 * 16000));
+        const verdict = detectLanguage(window);
+        const dlMap = activeConfig.downloadedMap || {};
+        if (!verdict) return;
+        const usable = !!dlMap[verdict.lang];
+        if (!finalCheck) {
+          if (verdict.p < minP || !usable) {
+            log("info", "tinylid unsure " + verdict.lang + " p=" + verdict.p.toFixed(2) + " at " + sec.toFixed(1) + "s");
+            return;
+          }
+          if (lidConfirmed && verdict.lang !== activeConfig.lang && verdict.p < 0.8) return;
+          lidConfirmed = true;
+          if (verdict.lang === activeConfig.lang) {
+            post({ type: "language", lang: verdict.lang });
+            log("info", "tinylid kept " + verdict.lang + " p=" + verdict.p.toFixed(2));
+            return;
+          }
+          await switchLanguage(verdict.lang, verdict);
+          return;
+        }
+        const moveThreshold = lidConfirmed ? 0.8 : LID_MOVE;
+        if (usable && verdict.lang !== activeConfig.lang && verdict.p >= moveThreshold) {
+          await switchLanguage(verdict.lang, verdict);
+        } else if (usable) {
+          post({ type: "language", lang: verdict.lang === activeConfig.lang ? verdict.lang : activeConfig.lang });
+        }
+      } catch (err) {
+        log("error", "language check failed: " + String(err));
+      } finally {
+        detecting = false;
+        if (pcmQueue.length) scheduleDrain();
+        else finishDrainWaiters();
+      }
+    }
+
+    function pcmFromB64(b64) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Float32Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 4));
+    }
+
+    function enqueuePcm16k(pcm16k) {
+      if (!running || !pcm16k || !pcm16k.length) return;
+      let peak = 0;
+      for (let i = 0; i < pcm16k.length; i++) {
+        const v = Math.abs(pcm16k[i]);
+        if (v > peak) peak = v;
+      }
+      if (!firstPcmLogged) {
+        firstPcmLogged = true;
+        log("info", "first pcm chunk samples=" + pcm16k.length + " peak=" + peak.toFixed(4));
+      }
+      const now = performance.now();
+      if (now - lastLevelPost >= 80) {
+        lastLevelPost = now;
+        post({ type: "level", value: Math.min(1, peak * 3.2) });
+      }
+      const copy = new Float32Array(pcm16k);
+      recordedChunks.push(copy);
+      pcmQueue.push(copy);
+      scheduleDrain();
+    }
+
+    function scheduleDrain() {
+      if (draining) return;
+      draining = true;
+      setTimeout(drainQueue, 0);
+    }
+
+    function finishDrainWaiters() {
+      if (pcmQueue.length || draining || detecting) return;
+      const waiters = drainWaiters;
+      drainWaiters = [];
+      waiters.forEach((fn) => fn());
+    }
+
+    function drainQueue() {
+      try {
+        if (pcmQueue.length && !detecting) {
+          const copy = mergeChunks(pcmQueue);
+          pcmQueue = [];
+          heardSamples += copy.length;
+          if (detecting || !sessionPtr) {
+            collectedChunks.push(copy);
+          } else {
+            try {
+              pushSession(copy);
+            } catch (err) {
+              log("error", "session push failed: " + String(err));
+              post({ type: "error", message: String(err) });
+            }
+          }
+          if (autoDetectPending) {
+            maybeCheckLanguage(false).catch((err) => log("error", String(err)));
+          }
+        }
+      } finally {
+        draining = false;
+        if (pcmQueue.length && !detecting) scheduleDrain();
+        else finishDrainWaiters();
+      }
+    }
+
+    function waitForDrain() {
+      if (!pcmQueue.length && !draining && !detecting) return Promise.resolve();
+      return new Promise((resolve) => drainWaiters.push(resolve));
+    }
+
+    function flushCollected() {
+      if (!sessionPtr || !collectedChunks.length) return;
+      const leftover = mergeChunks(collectedChunks);
+      collectedChunks = [];
+      if (leftover.length) pushSession(leftover);
+    }
+
+    function finishLiveSession() {
+      flushCollected();
+      if (!sessionPtr) return;
+      const json = readStr(ex.tinyasr_session_finish(sessionPtr));
+      ex.tinyasr_session_free(sessionPtr);
+      sessionPtr = 0;
+      if (json) handleEvents(JSON.parse(json));
+    }
+
+    async function decodeRecording() {
+      if (!activeConfig) return;
+      if (autoDetectPending && recordedChunks.length) {
+        await maybeCheckLanguage(true);
+      }
+      const full = mergeChunks(recordedChunks);
+      if (!full.length) return;
+      paraWords = [];
+      openSession(activeConfig.lang);
+      pushSession(full);
+      finishLiveSession();
+    }
+
+    window.tinyasrPushPcm = (b64) => {
+      if (!running) return;
+      enqueuePcm16k(pcmFromB64(b64));
+    };
+
+    window.tinyasrPushNativePcm = (rate, b64) => {
+      if (!running) return;
+      enqueuePcm16k(downsampleChunk(pcmFromB64(b64), rate || 16000));
+    };
+
+    function downsampleChunk(input, inRate) {
+      if (inRate === 16000) return new Float32Array(input);
+      const ratio = inRate / 16000;
+      const filtered = new Float32Array(input.length);
+      for (let j = 0; j < input.length; j++) {
+        const a = j > 0 ? input[j - 1] : resampleState.prev;
+        const b = input[j];
+        const d = j + 1 < input.length ? input[j + 1] : input[j];
+        filtered[j] = ratio >= 2 ? (a + b + d) / 3 : b;
+      }
+      const out = [];
+      let t = resampleState.t;
+      while (t < input.length - 1) {
+        const k = Math.floor(t);
+        const f = t - k;
+        const a = k < 0 ? resampleState.prevFiltered : filtered[k];
+        const b = filtered[k + 1];
+        out.push(a + (b - a) * f);
+        t += ratio;
+      }
+      resampleState.t = t - input.length;
+      resampleState.prev = input[input.length - 1];
+      resampleState.prevFiltered = filtered[filtered.length - 1];
+      return Float32Array.from(out);
+    }
+
+    async function requestMic(raw) {
+      return navigator.mediaDevices.getUserMedia({
+        audio: raw
+          ? { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          : { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+    }
+
+    async function openBrowserMic() {
+      try {
+        mediaStream = await requestMic(true);
+      } catch (err) {
+        log("info", "raw mic unavailable, retrying processed capture: " + String(err));
+        mediaStream = await requestMic(false);
+      }
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      const src = audioCtx.createMediaStreamSource(mediaStream);
+      resampleState = { t: 0, prev: 0, prevFiltered: 0 };
+      const mute = audioCtx.createGain();
+      mute.gain.value = 0;
+      mute.connect(audioCtx.destination);
+      let usedWorklet = false;
+      if (audioCtx.audioWorklet) {
+        try {
+          const proc = "class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}process(i){const c=i[0]&&i[0][0];if(!c)return true;const r=this.r,n=c.length,x=new Float32Array(n);for(let j=0;j<n;j++){const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];x[j]=r>=2?(a+b+d)/3:b}let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.push(a+(x[k+1]-a)*f);t+=r}this.t=t-n;this.p=c[n-1];this.q=x[n-1];if(this.o.length>=640){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}registerProcessor('tinyasr-p',P)";
+          const url = URL.createObjectURL(new Blob([proc], { type: "text/javascript" }));
+          await audioCtx.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+          workletNode = new AudioWorkletNode(audioCtx, "tinyasr-p");
+          workletNode.port.onmessage = (ev) => enqueuePcm16k(ev.data);
+          src.connect(workletNode);
+          workletNode.connect(mute);
+          usedWorklet = true;
+        } catch (err) {
+          log("info", "AudioWorklet unavailable, using ScriptProcessor: " + String(err));
+        }
+      }
+      if (!usedWorklet) {
+        procNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        procNode.onaudioprocess = (e) => {
+          try {
+            const input = e.inputBuffer.getChannelData(0);
+            const copy = new Float32Array(input.length);
+            copy.set(input);
+            enqueuePcm16k(downsampleChunk(copy, audioCtx.sampleRate));
+          } catch (err) {
+            log("error", "audio process failed: " + String(err));
+          }
+        };
+        src.connect(procNode);
+        procNode.connect(mute);
+      }
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      log("info", "browser mic " + audioCtx.sampleRate + " Hz " + (usedWorklet ? "worklet" : "script"));
+    }
+
+    function closeBrowserMic() {
+      if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
+      if (procNode) { procNode.disconnect(); procNode.onaudioprocess = null; procNode = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    }
+
+    window.tinyasrStart = async (cfg) => {
+      log("info", "tinyasrStart " + (cfg && cfg.packID ? cfg.packID : "") + "/" + (cfg && cfg.lang ? cfg.lang : ""));
+      try {
+        closeBrowserMic();
+        activeConfig = cfg;
+        paraWords = [];
+        collectedChunks = [];
+        heardChunks = [];
+        recordedChunks = [];
+        pcmQueue = [];
+        drainWaiters = [];
+        heardSamples = 0;
+        autoDetectPending = !!cfg.autoDetect;
+        detecting = false;
+        draining = false;
+        lidStep = 0;
+        lidConfirmed = false;
+        lastEou = null;
+        firstPcmLogged = false;
+        lastLevelPost = 0;
+        emitLive = true;
+        resampleState = { t: 0, prev: 0, prevFiltered: 0 };
+        running = true;
+
+        await ensureModelLoaded(cfg.file, cfg.packID);
+        openSession(cfg.lang);
+        const replay = collectedChunks;
+        collectedChunks = [];
+        for (const c of replay) pushSession(c);
+
+        if (!cfg.skipMic) await openBrowserMic();
+        post({ type: "listening" });
+      } catch (err) {
+        running = false;
+        closeBrowserMic();
+        log("error", "tinyasrStart failed: " + String(err));
+        post({ type: "error", message: String(err) });
+      }
+    };
+
+    window.tinyasrStop = async () => {
+      emitLive = false;
+      try {
+        closeBrowserMic();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await waitForDrain();
+        if (detecting) {
+          const started = Date.now();
+          while (detecting && Date.now() - started < 2500) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+        }
+        running = false;
+        if (pcmQueue.length) {
+          collectedChunks.push(mergeChunks(pcmQueue));
+          pcmQueue = [];
+        }
+        if (autoDetectPending) await maybeCheckLanguage(true);
+        if (sessionPtr) finishLiveSession();
+        else await decodeRecording();
+        if (!joinWords(paraWords) && recordedChunks.length) await decodeRecording();
+      } catch (err) {
+        running = false;
+        post({ type: "error", message: String(err) });
+      }
+      running = false;
+      emitLive = true;
+      post({
+        type: "stopped",
+        text: joinWords(paraWords),
+        lang: activeConfig && activeConfig.lang,
+        eou: lastEou,
+        words: paraWords,
+      });
+    };
+    </script>
+    </body>
+    </html>
+    """
+}

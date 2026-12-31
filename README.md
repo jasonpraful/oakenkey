@@ -1,8 +1,20 @@
-# TinyASR Keyboard
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="TinyASR logo">
+</p>
 
-TinyASR is an on-device keyboard for iPhone, iPad, and Android. It types letters, numbers, and punctuation, and it can dictate speech to text on the device.
+<h1 align="center">TinyASR</h1>
 
-Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs download on demand from Hugging Face after the user confirms the size, and they stay on the device.
+<p align="center">
+  On-device keyboard for typing and dictation on iPhone, iPad, and Android.
+</p>
+
+TinyASR types letters, numbers, and punctuation, and it can turn speech into text on the device. Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs download on demand from Hugging Face after you confirm the size, and they stay on the device.
+
+<p align="center">
+  <img src="docs/screenshots/iphone-17-live-transcript.png" width="220" alt="TinyASR listening while dictating">
+  <img src="docs/screenshots/iphone-17-keyboard.png" width="220" alt="TinyASR typing keyboard">
+  <img src="docs/screenshots/iphone-17-home.png" width="220" alt="TinyASR home screen">
+</p>
 
 ## Features
 
@@ -31,7 +43,7 @@ When a language pack is downloaded, Hugging Face receives ordinary HTTPS request
 - `shared/catalog.json` — language-pack catalog
 - `shared/assets/` — core runtime files (`tinyasr.wasm`, `silero_vad.onnx`, `tinylid.bin`, `tinypar.tpar`)
 - `scripts/prepare-android-tinyasr.sh` — builds `libtinyasr.a` for Android ABIs
-- `docs/` — privacy policy, terms, support, and App Store notes
+- `docs/` — privacy policy, terms, support, logo, screenshots, and App Store notes
 
 Language-pack model files are not stored in this repository.
 

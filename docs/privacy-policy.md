@@ -2,7 +2,7 @@
 
 Last updated: 31 December 2026
 
-TinyASR is an on-device keyboard for typing and speech-to-text. This policy describes what the app does with information on your iPhone or iPad.
+TinyASR is an on-device keyboard for typing and speech-to-text. This policy describes what the app does with information on your iPhone, iPad, or Android device.
 
 ## What stays on your device
 

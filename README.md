@@ -43,7 +43,7 @@ When a language pack is downloaded, Hugging Face receives ordinary HTTPS request
 - `shared/catalog.json` — language-pack catalog
 - `shared/assets/` — core runtime files (`tinyasr.wasm`, `silero_vad.onnx`, `tinylid.bin`, `tinypar.tpar`)
 - `scripts/prepare-android-tinyasr.sh` — builds `libtinyasr.a` for Android ABIs
-- `docs/` — privacy policy, terms, support, logo, screenshots, and App Store notes
+- `docs/` — privacy policy, terms, support, logo, screenshots, App Store notes, and the public GitHub Pages site
 
 Language-pack model files are not stored in this repository.
 

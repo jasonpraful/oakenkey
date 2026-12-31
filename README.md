@@ -6,13 +6,13 @@ Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with 
 
 ## Features
 
-- Type with a QWERTY keyboard, numbers, and symbols
+- On iOS, type with a QWERTY keyboard, numbers, and symbols
 - Hold or tap the mic to dictate
 - Insert the transcript into the current text field
 - Switch back to the system keyboard, or hide the keyboard
 - Download only the language packs you need
 
-On iOS, typing works without Allow Full Access and without a network connection. Dictation needs Allow Full Access, Microphone permission, and a downloaded language pack.
+On iOS, typing works without Allow Full Access and without a network connection. Dictation needs Allow Full Access, Microphone permission, and a downloaded language pack. The Android keyboard currently focuses on dictation and the mic, copy, hide, and switch controls.
 
 ## Privacy
 
@@ -50,7 +50,14 @@ xcodegen generate
 open TinyASRKeyboard.xcodeproj
 ```
 
-The official App Store bundle IDs are `com.jasonpraful.tinyasr` and `com.jasonpraful.tinyasr.keyboard`. A fork needs its own bundle IDs, App Group, and signing team. `ios/ExportOptions-appstore.plist` also contains the App Store export team ID and must be updated for another account.
+The official App Store bundle IDs are `com.jasonpraful.tinyasr` and `com.jasonpraful.tinyasr.keyboard`. A fork needs its own bundle IDs, App Group, and signing team.
+
+To export an App Store build:
+
+```bash
+cp ios/ExportOptions-appstore.plist.example ios/ExportOptions-appstore.plist
+# Edit ios/ExportOptions-appstore.plist and set teamID to your Team ID.
+```
 
 ### Android
 

@@ -15,4 +15,4 @@ Typing works without Full Access and without a network connection. Dictation nee
 
 ## Contact
 
-For help, open an issue at https://github.com/jasonpraful/tinyasr/issues.
+For help, open an issue at https://github.com/jasonpraful/tinyasr-keyboard/issues.

@@ -121,107 +121,107 @@ struct VoiceKeyboardView: View {
                         .padding(.top, 6)
                 }
             } else {
-            // Live transcript streams in, wraps fully, and scrolls once it outgrows the pad.
-            VStack(alignment: .leading, spacing: 8) {
-                if isFinalizing {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Transcribing…")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
+                // Live transcript streams in, wraps fully, and scrolls once it outgrows the pad.
+                VStack(alignment: .leading, spacing: 8) {
+                    if isFinalizing {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Transcribing…")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
-                }
 
-                if !liveDisplayText.isEmpty {
-                    ScrollViewReader { proxy in
-                        ViewThatFits(in: .vertical) {
-                            liveTranscriptText
-                                .font(.body)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(transcriptEndID)
-                            ScrollView(.vertical, showsIndicators: true) {
+                    if !liveDisplayText.isEmpty {
+                        ScrollViewReader { proxy in
+                            ViewThatFits(in: .vertical) {
                                 liveTranscriptText
                                     .font(.body)
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .id(transcriptEndID)
+                                ScrollView(.vertical, showsIndicators: true) {
+                                    liveTranscriptText
+                                        .font(.body)
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .id(transcriptEndID)
+                                }
+                            }
+                            .frame(maxHeight: 148)
+                            .onChange(of: liveDisplayText) { _, _ in
+                                withAnimation(.easeOut(duration: 0.12)) {
+                                    proxy.scrollTo(transcriptEndID, anchor: .bottom)
+                                }
                             }
                         }
-                        .frame(maxHeight: 148)
-                        .onChange(of: liveDisplayText) { _, _ in
-                            withAnimation(.easeOut(duration: 0.12)) {
-                                proxy.scrollTo(transcriptEndID, anchor: .bottom)
-                            }
-                        }
+                    } else if !isFinalizing {
+                        Text(statusText)
+                            .font(.footnote)
+                            .foregroundStyle(statusColor)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
                     }
-                } else if !isFinalizing {
-                    Text(statusText)
-                        .font(.footnote)
-                        .foregroundStyle(statusColor)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                }
 
-                if isListening {
-                    ListeningWaveform(samples: waveform)
-                        .frame(maxWidth: .infinity)
+                    if isListening {
+                        ListeningWaveform(samples: waveform)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
-            }
-            .padding(.horizontal, 20)
-            .frame(minHeight: 22)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 22)
             }
 
             Spacer(minLength: 8)
 
             // Center Mic Control: Long-press to hold-to-talk, or quick tap to toggle
             if !(showTyping || !hasFullAccess()) {
-            ZStack {
-                Circle()
-                    .fill(isListening ? Color.red : (isFinalizing ? Color.secondary : Color.accentColor))
-                    .frame(width: 72, height: 72)
-                    .scaleEffect(isListening ? 1.0 + CGFloat(engine.audioLevel) * 0.14 : (isPressed ? 0.94 : 1.0))
-                    .animation(.easeOut(duration: 0.12), value: engine.audioLevel)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isListening)
+                ZStack {
+                    Circle()
+                        .fill(isListening ? Color.red : (isFinalizing ? Color.secondary : Color.accentColor))
+                        .frame(width: 72, height: 72)
+                        .scaleEffect(isListening ? 1.0 + CGFloat(engine.audioLevel) * 0.14 : (isPressed ? 0.94 : 1.0))
+                        .animation(.easeOut(duration: 0.12), value: engine.audioLevel)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isListening)
 
-                if isFinalizing {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: isListening ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.white)
+                    if isFinalizing {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: isListening ? "stop.fill" : "mic.fill")
+                            .font(.system(size: 28, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
                 }
-            }
-            .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard !isPressed, !isFinalizing, canStartOrStop else { return }
-                        isPressed = true
-                        pressStartDate = Date()
-                        impact.impactOccurred()
-                        if isListening {
-                            engine.stopDictation()
-                        } else {
-                            hasLastTranscript = true
-                            onStartDictation()
-                            engine.startDictation(context: dictationContext())
-                        }
-                    }
-                    .onEnded { _ in
-                        isPressed = false
-                        let held = Date().timeIntervalSince(pressStartDate ?? Date())
-                        // Long-press (>0.25s) releases to stop; short tap stays recording hands-free.
-                        if held > 0.25 && isListening {
+                .contentShape(Circle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in
+                            guard !isPressed, !isFinalizing, canStartOrStop else { return }
+                            isPressed = true
+                            pressStartDate = Date()
                             impact.impactOccurred()
-                            engine.stopDictation()
+                            if isListening {
+                                engine.stopDictation()
+                            } else {
+                                hasLastTranscript = true
+                                onStartDictation()
+                                engine.startDictation(context: dictationContext())
+                            }
                         }
-                    }
-            )
-            .accessibilityLabel(isListening ? "Stop dictation" : "Hold or tap to dictate")
+                        .onEnded { _ in
+                            isPressed = false
+                            let held = Date().timeIntervalSince(pressStartDate ?? Date())
+                            // Long-press (>0.25s) releases to stop; short tap stays recording hands-free.
+                            if held > 0.25 && isListening {
+                                impact.impactOccurred()
+                                engine.stopDictation()
+                            }
+                        }
+                )
+                .accessibilityLabel(isListening ? "Stop dictation" : "Hold or tap to dictate")
             }
 
             Spacer(minLength: 8)

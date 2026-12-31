@@ -224,9 +224,9 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             let level = body["level"] as? String ?? "info"
             let message = body["message"] as? String ?? ""
             if level == "error" {
-                engineLog.error("JS: \(message, privacy: .public)")
+                engineLog.error("JS: \(message, privacy: .private)")
             } else {
-                engineLog.info("JS: \(message, privacy: .public)")
+                engineLog.info("JS: \(message, privacy: .private)")
             }
         case "loadAsset":
             if let reqID = body["id"] as? Int,
@@ -327,7 +327,8 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         guard let fileURL = targetURL,
               let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe) else {
             engineLog.error("Missing asset \(bucket, privacy: .public)/\(filename, privacy: .public)")
-            evaluateJS("window.__tinyasrAssetFail(\(reqID), \"Missing asset: \(filename)\")", label: "assetFail")
+            let safeName = filename.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "")
+            evaluateJS("window.__tinyasrAssetFail(\(reqID), \"Missing asset: \(safeName)\")", label: "assetFail")
             return
         }
 

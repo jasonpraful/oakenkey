@@ -12,19 +12,19 @@ struct TinyASRApp: App {
                     acceptedLegalVersion = LegalCopy.currentVersion
                 }
             } else {
-            TabView {
-                HomeView()
-                    .tabItem {
-                        Label("Keyboard", systemImage: "keyboard")
-                    }
+                TabView {
+                    HomeView()
+                        .tabItem {
+                            Label("Keyboard", systemImage: "keyboard")
+                        }
 
-                LanguagesView()
-                    .tabItem {
-                        Label("Languages", systemImage: "globe")
-                    }
-                    .badge(store.activeDownloads.isEmpty ? nil : "\(store.activeDownloads.count)")
-            }
-            .environmentObject(store)
+                    LanguagesView()
+                        .tabItem {
+                            Label("Languages", systemImage: "globe")
+                        }
+                        .badge(store.activeDownloads.isEmpty ? nil : "\(store.activeDownloads.count)")
+                }
+                .environmentObject(store)
             }
         }
     }

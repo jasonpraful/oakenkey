@@ -13,7 +13,10 @@ ios/build/
 ios/TinyASRKeyboard.xcodeproj/xcuserdata/
 ios/TinyASRKeyboard.xcodeproj/project.xcworkspace/xcuserdata/
 ios/Config/Signing.xcconfig
+ios/ExportOptions-appstore.plist
 *.ipa
+*.p8
+AuthKey_*.p8
 *.xcarchive
 *.dSYM
 *.dSYM.zip

@@ -54,8 +54,11 @@ fun TinyASRAndroidApp(store: ModelStore) {
     var query by remember { mutableStateOf("") }
     var scratchpad by remember { mutableStateOf("") }
     var autoCopy by remember { mutableStateOf(store.autoCopyToClipboard) }
+    var confirmDownloadAll by remember { mutableStateOf(false) }
     val downloaded by store.downloadedIDs.collectAsState()
     val downloading by store.downloading.collectAsState()
+    val remainingPacks = store.allPacks.filter { it.id !in downloaded }
+    val remainingDownloadMB = remainingPacks.sumOf { it.sizeMB }
 
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -66,14 +69,8 @@ fun TinyASRAndroidApp(store: ModelStore) {
             TopAppBar(
                 title = { Text(if (tab == 0) "TinyASR" else "Languages") },
                 actions = {
-                    if (tab == 1) {
-                        TextButton(onClick = {
-                            scope.launch {
-                                store.allPacks.filter { it.id !in downloaded }.forEach {
-                                    store.downloadPack(it)
-                                }
-                            }
-                        }) {
+                    if (tab == 1 && remainingPacks.isNotEmpty()) {
+                        TextButton(onClick = { confirmDownloadAll = true }) {
                             Text("Download All")
                         }
                     }
@@ -97,6 +94,30 @@ fun TinyASRAndroidApp(store: ModelStore) {
             }
         }
     ) { padding ->
+        if (confirmDownloadAll) {
+            AlertDialog(
+                onDismissRequest = { confirmDownloadAll = false },
+                title = { Text("Download all remaining language packs?") },
+                text = {
+                    Text("This downloads ${remainingPacks.size} packs, about ${"%.0f".format(remainingDownloadMB)} MB total, from Hugging Face and stores them on this device.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDownloadAll = false
+                        scope.launch {
+                            remainingPacks.forEach { store.downloadPack(it) }
+                        }
+                    }) {
+                        Text("Download ${"%.0f".format(remainingDownloadMB)} MB")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDownloadAll = false }) {
+                        Text("Cancel")
+                    }
+                },
+            )
+        }
         if (tab == 0) {
             Column(
                 modifier = Modifier

@@ -12,37 +12,27 @@ struct EmojiKeysView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Button {
-                    isSearching.toggle()
-                    if !isSearching { query = "" }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                        Text(query.isEmpty ? "Search emoji" : query).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if isSearching { Image(systemName: "xmark") }
-                    }
-                    .font(.system(size: 15))
-                    .foregroundStyle(Color(uiColor: query.isEmpty ? KeyboardChrome.inkSecondary : KeyboardChrome.ink))
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(uiColor: KeyboardChrome.keyFill))
-                    )
+            Button {
+                isSearching.toggle()
+                if !isSearching { query = "" }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                    Text(query.isEmpty ? "Search emoji" : query).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if isSearching { Image(systemName: "xmark") }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isSearching ? "Close emoji search" : "Search emoji")
-
-                Button {
-                    if isSearching, !query.isEmpty { query.removeLast() } else { onBackspace() }
-                } label: {
-                    Image(systemName: "delete.left")
-                }
-                .buttonStyle(StripButtonStyle())
-                .accessibilityLabel("Delete")
+                .font(.system(size: 15))
+                .foregroundStyle(Color(uiColor: query.isEmpty ? KeyboardChrome.inkSecondary : KeyboardChrome.ink))
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(uiColor: KeyboardChrome.keyFill))
+                )
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isSearching ? "Close emoji search" : "Search emoji")
 
             Group {
                 if isSearching {
@@ -51,11 +41,24 @@ struct EmojiKeysView: View {
                         searchKeyboard
                     }
                 } else {
+                    // The short list leaves the third row free, so delete sits
+                    // exactly where it does on the letters.
                     emojiGrid
+                        .overlay(alignment: .bottomTrailing) { deleteKey(height: KeyboardMetrics.keyHeight) }
                 }
             }
             .frame(height: KeyboardMetrics.contentHeight)
         }
+    }
+
+    private func deleteKey(height: CGFloat) -> some View {
+        Button {
+            if isSearching, !query.isEmpty { query.removeLast() } else { onBackspace() }
+        } label: {
+            Image(systemName: "delete.left")
+        }
+        .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: height))
+        .accessibilityLabel("Delete")
     }
 
     private var emojiGrid: some View {
@@ -92,13 +95,17 @@ struct EmojiKeysView: View {
 
     private var searchKeyboard: some View {
         VStack(spacing: 4) {
+            // Same columns as the letters, with a gap where shift would be.
             ForEach(["qwertyuiop", "asdfghjkl", "zxcvbnm"], id: \.self) { row in
                 HStack(spacing: KeyboardMetrics.keyGap) {
+                    if row == "zxcvbnm" { Color.clear.frame(width: 46, height: 34) }
                     ForEach(row.map(String.init), id: \.self) { key in
                         Button(key) { query.append(key) }
                             .buttonStyle(KeyButtonStyle(height: 34))
                     }
+                    if row == "zxcvbnm" { deleteKey(height: 34) }
                 }
+                .padding(.horizontal, row == "asdfghjkl" ? 19 : 0)
             }
         }
     }

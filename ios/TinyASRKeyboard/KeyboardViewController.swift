@@ -15,25 +15,12 @@ final class KeyboardViewController: UIInputViewController {
     private var pendingTranscript: String?
     /// The user threw this dictation away. The engine still sends its last words.
     private var isDiscarding = false
+    /// The keyboard went away, so its text field may no longer be the one in front.
+    private var hasClosed = false
     private var transcriptSyncScheduled = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
-
-        engine.onCommittedText = { [weak self] fullText in
-            self?.replaceCurrentTranscript(fullText)
-        }
-        engine.onReplacedText = { [weak self] fullText in
-            self?.replaceCurrentTranscript(fullText)
-        }
-        engine.onLiveText = { [weak self] fullText in
-            self?.replaceCurrentTranscript(fullText)
-        }
-        engine.onFinalizedText = { [weak self] fullText in
-            guard let self, !self.isDiscarding else { return }
-            self.replaceCurrentTranscript(fullText)
-            self.history.recordDictation(fullText, alsoCopy: self.store.autoCopyToClipboard)
-        }
 
         let rootView = VoiceKeyboardView(
             engine: engine,
@@ -80,6 +67,8 @@ final class KeyboardViewController: UIInputViewController {
                 self.insertedLeadingSpace = false
                 self.pendingTranscript = nil
                 self.isDiscarding = false
+                self.hasClosed = false
+                self.receiveDictation()
                 if self.hasFullAccess {
                     self.engine.mount(in: self.view)
                 }
@@ -157,7 +146,30 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        engine.stopDictation()
+        // The text field behind may change from here on. Late words still reach
+        // the history, but are not typed.
+        hasClosed = true
+        pendingTranscript = nil
+        engine.abandonDictation()
+    }
+
+    /// The engine is shared by every keyboard iOS opens. Whoever starts a
+    /// dictation gets its words, never a keyboard that opened later.
+    private func receiveDictation() {
+        engine.onCommittedText = { [weak self] fullText in
+            self?.replaceCurrentTranscript(fullText)
+        }
+        engine.onReplacedText = { [weak self] fullText in
+            self?.replaceCurrentTranscript(fullText)
+        }
+        engine.onLiveText = { [weak self] fullText in
+            self?.replaceCurrentTranscript(fullText)
+        }
+        engine.onFinalizedText = { [weak self] fullText in
+            guard let self, !self.isDiscarding else { return }
+            self.replaceCurrentTranscript(fullText)
+            self.history.recordDictation(fullText, alsoCopy: self.store.autoCopyToClipboard)
+        }
     }
 
     private func refreshAccess() {
@@ -165,7 +177,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func replaceCurrentTranscript(_ fullText: String) {
-        guard !isDiscarding else { return }
+        guard !isDiscarding, !hasClosed else { return }
         pendingTranscript = fullText
         guard !transcriptSyncScheduled else { return }
         transcriptSyncScheduled = true

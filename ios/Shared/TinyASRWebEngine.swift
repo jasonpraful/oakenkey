@@ -45,6 +45,12 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     private var startTask: Task<Void, Never>?
     private var pendingContext: String = ""
     private var stopGeneration = 0
+    /// Numbers each dictation. The page sends it back, so a late message from an
+    /// old dictation is never taken for the current one.
+    private var session = 0
+    /// The keyboard closed on this dictation. Its words must not be shown or typed
+    /// in the next place a keyboard opens.
+    private var isAbandoned = false
     private var lastEngineMessageAt = Date.distantPast
     private var debugWavFed = false
     private var lastLevelAt = Date.distantPast
@@ -105,6 +111,8 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             return
         }
 
+        session += 1
+        isAbandoned = false
         livePartial = ""
         sessionText = ""
         publishLevel(0)
@@ -122,6 +130,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             "autoDetect": store.autoDetectEnabled && store.selectedLanguage == "auto" && store.downloadedLanguageCodes.count > 1,
             "downloadedMap": downloadedMap,
             "context": String(context.suffix(400)),
+            "session": session,
         ]
         #if DEBUG
         debugWavFed = false
@@ -156,6 +165,15 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
 
     private static func jsString(_ text: String) -> String? {
         (try? JSONEncoder().encode(text)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    /// Stops for a keyboard that is going away. The engine outlives it, so what
+    /// was said is cleared here and the rest goes only to whoever started it.
+    func abandonDictation() {
+        isAbandoned = true
+        stopDictation()
+        livePartial = ""
+        sessionText = ""
     }
 
     func stopDictation() {
@@ -449,6 +467,8 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         guard let body = message.body as? [String: Any],
               let type = body["type"] as? String else { return }
         lastEngineMessageAt = Date()
+        if let from = body["session"] as? Int, from != session { return }
+        if isAbandoned, ["partial", "commit", "replace"].contains(type) { return }
 
         switch type {
         case "log":
@@ -533,7 +553,7 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             stopGeneration += 1
             publishLevel(0)
             livePartial = ""
-            if !finalText.isEmpty {
+            if !finalText.isEmpty, !isAbandoned {
                 sessionText = finalText
             }
             state = .ready
@@ -639,6 +659,7 @@ extension TinyASRWebEngine {
     <body>
     <script>
     const post = (obj) => window.webkit.messageHandlers.tinyasr.postMessage(obj);
+    const postFrom = (cfg, message) => post({ ...message, session: cfg ? cfg.session : undefined });
     const log = (level, message) => post({ type: "log", level, message: String(message) });
     window.addEventListener("error", (event) => {
       const message = event.error ? String(event.error) : String(event.message || "JavaScript error");
@@ -872,16 +893,16 @@ extension TinyASRWebEngine {
       for (const ev of events) {
         if (ev.type === "partial") {
           const text = joinWords([...(ev.open || []), ...(ev.tail || [])]);
-          if (emitLive) post({ type: "partial", text });
+          if (emitLive) postFrom(activeConfig, { type: "partial", text });
         } else if (ev.type === "commit") {
           const words = ev.words || [];
           const chunkText = joinWords(words);
           paraWords.push(...words);
-          if (emitLive && chunkText) post({ type: "commit", text: chunkText });
+          if (emitLive && chunkText) postFrom(activeConfig, { type: "commit", text: chunkText });
         } else if (ev.type === "replace") {
           paraWords = [...(ev.words || [])];
           const fullText = joinWords(paraWords);
-          if (emitLive && fullText) post({ type: "replace", text: fullText });
+          if (emitLive && fullText) postFrom(activeConfig, { type: "replace", text: fullText });
         } else if (ev.type === "eou") {
           lastEou = { at: ev.at, p: ev.p };
           post({ type: "eou", at: ev.at, p: ev.p });
@@ -970,7 +991,7 @@ extension TinyASRWebEngine {
       collectedChunks = [];
       pcmQueue = [];
       if (replay.length) pushSession(replay);
-      post({ type: "language", lang });
+      postFrom(activeConfig, { type: "language", lang });
     }
 
     async function maybeCheckLanguage(finalCheck) {
@@ -1012,7 +1033,7 @@ extension TinyASRWebEngine {
             // Two confident checks in a row settle it. Later ones cost the most.
             lidAgreed = verdict.p >= LID_SURE ? lidAgreed + 1 : 0;
             if (lidAgreed >= 2) lidStep = LID_AT.length;
-            post({ type: "language", lang: verdict.lang });
+            postFrom(activeConfig, { type: "language", lang: verdict.lang });
             log("info", "tinylid kept " + verdict.lang + " p=" + verdict.p.toFixed(2));
             return;
           }
@@ -1024,7 +1045,7 @@ extension TinyASRWebEngine {
         if (usable && verdict.lang !== activeConfig.lang && verdict.p >= moveThreshold) {
           await switchLanguage(verdict.lang, verdict);
         } else if (usable) {
-          post({ type: "language", lang: verdict.lang === activeConfig.lang ? verdict.lang : activeConfig.lang });
+          postFrom(activeConfig, { type: "language", lang: verdict.lang === activeConfig.lang ? verdict.lang : activeConfig.lang });
         }
       } catch (err) {
         log("error", "language check failed: " + String(err));
@@ -1063,7 +1084,7 @@ extension TinyASRWebEngine {
         }
         const rms = Math.sqrt(sum / pcm16k.length);
         const scaled = Math.min(1, Math.max(0, rms / 0.22));
-        post({ type: "level", value: Math.sqrt(scaled) });
+        postFrom(activeConfig, { type: "level", value: Math.sqrt(scaled) });
       }
       const copy = new Float32Array(pcm16k);
       recordedChunks.push(copy);
@@ -1198,15 +1219,29 @@ extension TinyASRWebEngine {
       });
     }
 
+    // Goes up each time the microphone is opened or closed. Opening waits several
+    // times, and a close during a wait must win, or the microphone would stay on.
+    let micTurn = 0;
+
     async function openBrowserMic() {
+      const turn = ++micTurn;
+      let stream;
       try {
-        mediaStream = await requestMic(true);
+        stream = await requestMic(true);
       } catch (err) {
         log("info", "raw mic unavailable, retrying processed capture: " + String(err));
-        mediaStream = await requestMic(false);
+        stream = await requestMic(false);
       }
+      const checkStillWanted = () => {
+        if (turn === micTurn) return;
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error("The microphone was closed while opening");
+      };
+      checkStillWanted();
+      mediaStream = stream;
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") await audioCtx.resume();
+      checkStillWanted();
       const src = audioCtx.createMediaStreamSource(mediaStream);
       resampleState = { t: 0, prev: 0, prevFiltered: 0 };
       const mute = audioCtx.createGain();
@@ -1219,6 +1254,7 @@ extension TinyASRWebEngine {
           const url = URL.createObjectURL(new Blob([proc], { type: "text/javascript" }));
           await audioCtx.audioWorklet.addModule(url);
           URL.revokeObjectURL(url);
+          checkStillWanted();
           workletNode = new AudioWorkletNode(audioCtx, "tinyasr-p");
           workletNode.port.onmessage = (ev) => enqueuePcm16k(ev.data);
           src.connect(workletNode);
@@ -1228,6 +1264,7 @@ extension TinyASRWebEngine {
           log("info", "AudioWorklet unavailable, using ScriptProcessor: " + String(err));
         }
       }
+      checkStillWanted();
       if (!usedWorklet) {
         procNode = audioCtx.createScriptProcessor(4096, 1, 1);
         procNode.onaudioprocess = (e) => {
@@ -1244,10 +1281,12 @@ extension TinyASRWebEngine {
         procNode.connect(mute);
       }
       if (audioCtx.state === "suspended") await audioCtx.resume();
+      checkStillWanted();
       log("info", "browser mic " + audioCtx.sampleRate + " Hz " + (usedWorklet ? "worklet" : "script"));
     }
 
     function closeBrowserMic() {
+      micTurn += 1;
       if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
       if (procNode) { procNode.disconnect(); procNode.onaudioprocess = null; procNode = null; }
       if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
@@ -1288,7 +1327,7 @@ extension TinyASRWebEngine {
         // The microphone goes first. Until there is a session, drainQueue keeps
         // what it hears in collectedChunks, so the first words are not lost.
         micOpen = cfg.skipMic ? Promise.resolve() : openBrowserMic();
-        micOpen.then(() => post({ type: "capturing" }), () => {});
+        micOpen.then(() => postFrom(cfg, { type: "capturing" }), () => {});
 
         if (!(await booted)) throw new Error("The speech engine could not start");
         await ensureModelLoaded(cfg.file, cfg.packID);
@@ -1300,12 +1339,13 @@ extension TinyASRWebEngine {
         running = false;
         closeBrowserMic();
         log("error", "tinyasrStart failed: " + String(err));
-        post({ type: "error", message: String(err) });
+        postFrom(cfg, { type: "error", message: String(err) });
         return false;
       }
     }
 
     window.tinyasrStop = async () => {
+      const stopping = activeConfig;
       emitLive = false;
       try {
         // Closing before it has opened would leave the microphone on.
@@ -1331,14 +1371,14 @@ extension TinyASRWebEngine {
         if (!joinWords(paraWords) && recordedChunks.length) await decodeRecording();
       } catch (err) {
         running = false;
-        post({ type: "error", message: String(err) });
+        postFrom(stopping, { type: "error", message: String(err) });
       }
       running = false;
       emitLive = true;
-      post({
+      postFrom(stopping, {
         type: "stopped",
         text: joinWords(paraWords),
-        lang: activeConfig && activeConfig.lang,
+        lang: stopping && stopping.lang,
         eou: lastEou,
         words: paraWords,
       });

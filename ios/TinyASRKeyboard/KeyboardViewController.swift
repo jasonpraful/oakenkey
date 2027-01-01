@@ -27,8 +27,9 @@ final class KeyboardViewController: UIInputViewController {
             store: store,
             access: access,
             history: history,
-            onSwitchToNativeKeyboard: { [weak self] in
-                self?.advanceToNextInputMode()
+            connectGlobe: { [weak self] button in
+                guard let self else { return }
+                button.addTarget(self, action: #selector(self.handleInputModeList(from:with:)), for: .allTouchEvents)
             },
             onDismissKeyboard: { [weak self] in
                 self?.dismissKeyboard()

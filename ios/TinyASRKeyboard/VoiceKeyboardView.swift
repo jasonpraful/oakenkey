@@ -45,7 +45,7 @@ struct VoiceKeyboardView: View {
     @ObservedObject var access: KeyboardAccessState
     @ObservedObject var history: ClipboardHistory
 
-    let onSwitchToNativeKeyboard: () -> Void
+    let connectGlobe: (UIButton) -> Void
     let onDismissKeyboard: () -> Void
     let onDelete: (DeletionUnit) -> Void
     let onInsertText: (String) -> Void
@@ -316,15 +316,8 @@ struct VoiceKeyboardView: View {
                 .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: OakKey.height))
             }
 
-            // The system panel on iPhone Duo always has its own globe.
-            if access.placement == .fullWidth {
-                Button(action: onSwitchToNativeKeyboard) {
-                    Image(systemName: "globe").font(.system(size: 19))
-                }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: OakKey.height))
-                .accessibilityLabel("Switch keyboard")
+            GlobeKey(connect: connectGlobe)
                 .accessibilityAction(named: "Hide keyboard", onDismissKeyboard)
-            }
 
             OakKey(
                 mode: oakMode,

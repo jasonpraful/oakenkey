@@ -219,7 +219,7 @@ struct HomeView: View {
                             store: store,
                             access: previewAccess,
                             history: history,
-                            onSwitchToNativeKeyboard: { showKeyboardPreview = false },
+                            connectGlobe: { $0.addAction(UIAction { _ in showKeyboardPreview = false }, for: .touchUpInside) },
                             onDismissKeyboard: { showKeyboardPreview = false },
                             onDelete: { unit in
                                 if !scratchpadText.isEmpty { scratchpadText.removeLast(unit.count(before: scratchpadText)) }

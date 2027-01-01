@@ -25,6 +25,7 @@ targets:
       - path: TinyASRKeyboard/VoiceKeyboardView.swift
       - path: TinyASRKeyboard/TypingKeysView.swift
       - path: TinyASRKeyboard/DeleteKey.swift
+      - path: TinyASRKeyboard/GlobeKey.swift
       - path: TinyASRKeyboard/EmojiKeysView.swift
       - path: TinyASRKeyboard/ClipboardPasteView.swift
       - path: TinyASRKeyboard/OakKey.swift

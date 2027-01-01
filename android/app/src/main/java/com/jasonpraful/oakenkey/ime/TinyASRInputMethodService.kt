@@ -1,11 +1,13 @@
 package com.jasonpraful.oakenkey.ime
 
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ImageButton
@@ -174,23 +176,38 @@ class TinyASRInputMethodService : InputMethodService() {
 
     private fun pasteLatest() {
         // Live text is still being replaced in the field while dictating.
-        if (isListening || isFinalizing) return
+        if (isListening || isFinalizing || refuseWhileLocked()) return
         val text = store.clipboardHistory.textToPaste() ?: primaryClipText()
         if (text.isNullOrEmpty()) statusView?.text = "Nothing to paste" else paste(text)
     }
 
+    /**
+     * The keyboard also opens over the lock screen, for example in a notification reply.
+     * Earlier dictations and copied text must not be readable there.
+     */
+    private fun refuseWhileLocked(): Boolean {
+        val locked = getSystemService<KeyguardManager>()?.isKeyguardLocked ?: false
+        if (locked) {
+            showVoicePanel()
+            statusView?.text = "Unlock your phone to paste"
+        }
+        return locked
+    }
+
     private fun paste(text: String) {
+        if (refuseWhileLocked()) return
         currentInputConnection?.commitText(text, 1)
         showVoicePanel()
     }
 
     private fun showVoicePanel() {
         historyPanel?.visibility = View.GONE
+        historyPanel?.removeAllViews()
         voicePanel?.visibility = View.VISIBLE
     }
 
     private fun showHistory() {
-        if (isListening || isFinalizing) return
+        if (isListening || isFinalizing || refuseWhileLocked()) return
         val panel = historyPanel ?: return
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -335,6 +352,11 @@ class TinyASRInputMethodService : InputMethodService() {
         getSystemService<ClipboardManager>()?.setPrimaryClip(
             ClipData.newPlainText("Oakenkey Transcript", text)
         )
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (getSystemService<KeyguardManager>()?.isKeyguardLocked == true) showVoicePanel()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

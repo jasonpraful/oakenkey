@@ -26,6 +26,7 @@ struct HomeView: View {
     @State private var capturingDictation: Bool = false
     @State private var copiedBanner: Bool = false
     @State private var showKeyboardPreview: Bool = false
+    @StateObject private var previewAssistant = TypingAssistant()
     @StateObject private var previewAccess = KeyboardAccessState(hasFullAccess: true)
     @FocusState private var scratchpadFocused: Bool
 
@@ -113,6 +114,16 @@ struct HomeView: View {
                     Text("Dictation")
                 } footer: {
                     Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji. Saying “one, buy milk, two, call the bank” makes a numbered list. Dictionary teaches Oakenkey names and words it gets wrong. Your text replacements from iOS Settings work too.")
+                }
+
+                Section {
+                    Toggle("Auto-Correction", isOn: $store.autocorrects)
+                    Toggle("Auto-Capitalization", isOn: $store.autocapitalizes)
+                    Toggle("“.” Shortcut", isOn: $store.fullStopShortcut)
+                } header: {
+                    Text("Typing")
+                } footer: {
+                    Text("Press delete right after a correction to get back what you typed. Oakenkey remembers and leaves that word alone. Double-tap space for a full stop.")
                 }
 
                 Section {
@@ -219,6 +230,7 @@ struct HomeView: View {
                             store: store,
                             access: previewAccess,
                             history: history,
+                            assistant: previewAssistant,
                             connectGlobe: { $0.addAction(UIAction { _ in showKeyboardPreview = false }, for: .touchUpInside) },
                             onDismissKeyboard: { showKeyboardPreview = false },
                             onDelete: { unit in

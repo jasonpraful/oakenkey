@@ -12,15 +12,17 @@ enum KeyboardPlacement {
     /// In a panel with the system buttons over the bottom corners.
     case panelUnderSystemButtons
 
-    /// Space the closed Duo needs for each system button.
+    /// Space a Duo may need for each system button.
     static let systemButtonWidth: CGFloat = 54
 
-    init(keyboardWidth: CGFloat, screenWidth: CGFloat, isPhone: Bool) {
+    /// Not every Duo draws those buttons. iOS says so by asking the keyboard for a
+    /// globe of its own, and then the corners are free.
+    init(keyboardWidth: CGFloat, screenWidth: CGFloat, isPhone: Bool, needsGlobe: Bool) {
         let sideGap = (screenWidth - keyboardWidth) / 2
         if !isPhone || sideGap < 1 {
             self = .fullWidth
         } else {
-            self = sideGap < 44 ? .panelUnderSystemButtons : .panel
+            self = sideGap < 44 && !needsGlobe ? .panelUnderSystemButtons : .panel
         }
     }
 }
@@ -44,12 +46,14 @@ struct VoiceKeyboardView: View {
     @ObservedObject var store: ModelStore
     @ObservedObject var access: KeyboardAccessState
     @ObservedObject var history: ClipboardHistory
+    @ObservedObject var assistant: TypingAssistant
 
     let connectGlobe: (UIButton) -> Void
     let onDismissKeyboard: () -> Void
     let onDelete: (DeletionUnit) -> Void
     let onInsertText: (String) -> Void
     let onReturn: () -> Void
+    var onPickSuggestion: (TypingAssistant.Suggestion) -> Void = { _ in }
     let onPasteText: (String) -> Void
     let onUndoLast: () -> Void
     /// Removes what was heard so far and ignores the rest of this dictation.
@@ -160,17 +164,21 @@ struct VoiceKeyboardView: View {
         } else {
             VStack(spacing: 8) {
                 typingStrip
-                TypingKeysView(page: $page, onInsertText: type, onDelete: delete)
+                TypingKeysView(page: $page, assistant: assistant, onInsertText: type, onDelete: delete)
             }
         }
     }
 
     private var typingStrip: some View {
         HStack(spacing: 6) {
-            if !access.hasFullAccess {
+            if !access.hasFullAccess, !assistant.suggestions.isEmpty {
+                suggestionBar
+            } else if !access.hasFullAccess {
                 message("Dictation and paste need Allow Full Access in Settings.", symbol: "lock")
             } else if let notice {
                 message(notice, symbol: "exclamationmark.circle")
+            } else if !assistant.suggestions.isEmpty {
+                suggestionBar
             } else {
                 PasteButton(preview: pastePreview, onPaste: pasteNewest, onShowHistory: openHistory)
                 if canUndo {
@@ -204,6 +212,14 @@ struct VoiceKeyboardView: View {
                 }
             }
         )
+    }
+
+    private var suggestionBar: some View {
+        SuggestionBar(suggestions: assistant.suggestions) { suggestion in
+            rollover.commitPendingTap()
+            canUndo = false
+            onPickSuggestion(suggestion)
+        }
     }
 
     private func message(_ text: String, symbol: String) -> some View {
@@ -324,8 +340,11 @@ struct VoiceKeyboardView: View {
                 .accessibilityLabel("Emoji")
             }
 
-            GlobeKey(width: sideKeyWidth, connect: connectGlobe)
-                .accessibilityAction(named: "Hide keyboard", onDismissKeyboard)
+            // With the system globe right beside it, a second one only takes room.
+            if access.placement != .panelUnderSystemButtons {
+                GlobeKey(width: sideKeyWidth, connect: connectGlobe)
+                    .accessibilityAction(named: "Hide keyboard", onDismissKeyboard)
+            }
 
             OakKey(
                 mode: oakMode,
@@ -339,6 +358,8 @@ struct VoiceKeyboardView: View {
                     } else {
                         canUndo = false
                         onInsertText(" ")
+                        // Numbers and symbols are a detour, as on the system keyboard.
+                        if page == .numbers || page == .symbols { page = .letters }
                     }
                 },
                 onTalk: { startDictation(handsFree: false) },
@@ -361,11 +382,7 @@ struct VoiceKeyboardView: View {
         }
     }
 
-    /// Narrow where space is tight, so the oak key stays easy to hit.
-    private var sideKeyWidth: CGFloat {
-        if access.placement == .panelUnderSystemButtons { return 37 }
-        return UIDevice.current.userInterfaceIdiom == .pad ? 52 : 42
-    }
+    private var sideKeyWidth: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 52 : 42 }
 
     private var oakMode: OakKey.Mode {
         if !access.hasFullAccess { return .spaceOnly }
@@ -380,6 +397,7 @@ struct VoiceKeyboardView: View {
         rollover.commitPendingTap()
         canUndo = false
         onInsertText(text)
+        if text == "'", page == .numbers || page == .symbols { page = .letters }
     }
 
     private func delete(_ unit: DeletionUnit) {

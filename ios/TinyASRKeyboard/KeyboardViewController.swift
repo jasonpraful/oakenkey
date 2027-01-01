@@ -9,6 +9,8 @@ final class KeyboardViewController: UIInputViewController {
     private let store = ModelStore.shared
     private let history = ClipboardHistory.shared
     private let access = KeyboardAccessState(hasFullAccess: false)
+    private let assistant = TypingAssistant()
+    private lazy var target = DocumentTarget(controller: self)
     private var hostingController: UIHostingController<VoiceKeyboardView>?
     private var lastInsertedText: String = ""
     private var insertedLeadingSpace = false
@@ -27,6 +29,7 @@ final class KeyboardViewController: UIInputViewController {
             store: store,
             access: access,
             history: history,
+            assistant: assistant,
             connectGlobe: { [weak self] button in
                 guard let self else { return }
                 button.addTarget(self, action: #selector(self.handleInputModeList(from:with:)), for: .allTouchEvents)
@@ -35,10 +38,9 @@ final class KeyboardViewController: UIInputViewController {
                 self?.dismissKeyboard()
             },
             onDelete: { [weak self] unit in
-                guard let proxy = self?.textDocumentProxy else { return }
-                for _ in 0..<unit.count(before: proxy.documentContextBeforeInput ?? "") {
-                    proxy.deleteBackward()
-                }
+                guard let self else { return }
+                self.assistant.delete(unit, in: self.target)
+                self.assistant.refresh(self.target)
             },
             onInsertText: { [weak self] text in
                 self?.type(text)
@@ -46,8 +48,14 @@ final class KeyboardViewController: UIInputViewController {
             onReturn: { [weak self] in
                 self?.type("\n")
             },
+            onPickSuggestion: { [weak self] suggestion in
+                guard let self else { return }
+                self.assistant.pick(suggestion, in: self.target)
+                self.assistant.refresh(self.target)
+            },
             onPasteText: { [weak self] text in
                 guard let self else { return }
+                self.assistant.reset()
                 self.textDocumentProxy.insertText(text)
                 // Undo now removes the paste rather than the dictation before it.
                 self.lastInsertedText = text
@@ -116,6 +124,7 @@ final class KeyboardViewController: UIInputViewController {
         refreshAccess()
         store.reloadSettings()
         PersonalDictionary.shared.reload()
+        assistant.start()
         loadTextReplacements()
         history.reload()
         store.refreshDownloadedPacks()
@@ -128,11 +137,13 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         refreshAccess()
+        refreshTyping()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         refreshAccess()
+        refreshTyping()
     }
 
     private func updatePlacement() {
@@ -140,7 +151,8 @@ final class KeyboardViewController: UIInputViewController {
         let placement = KeyboardPlacement(
             keyboardWidth: view.bounds.width,
             screenWidth: screen.bounds.width,
-            isPhone: traitCollection.userInterfaceIdiom == .phone
+            isPhone: traitCollection.userInterfaceIdiom == .phone,
+            needsGlobe: needsInputModeSwitchKey
         )
         if access.placement != placement { access.placement = placement }
     }
@@ -182,18 +194,28 @@ final class KeyboardViewController: UIInputViewController {
     private func loadTextReplacements() {
         requestSupplementaryLexicon { [weak self] lexicon in
             let pairs = lexicon.entries.map { (shortcut: $0.userInput, phrase: $0.documentText) }
-            Task { @MainActor in self?.engine.textReplacements = TextReplacements(pairs: pairs) }
+            Task { @MainActor in
+                self?.engine.textReplacements = TextReplacements(pairs: pairs)
+                self?.assistant.replacements = TextReplacements(pairs: pairs)
+            }
         }
     }
 
-    /// Ending a word swaps it for its text replacement, as the system keyboard does.
     private func type(_ text: String) {
-        if text.count == 1, let end = text.first, end.isWhitespace || ".,?!;:)".contains(end),
-           let found = engine.textReplacements.expansion(before: textDocumentProxy.documentContextBeforeInput ?? "") {
-            for _ in found.shortcut { textDocumentProxy.deleteBackward() }
-            textDocumentProxy.insertText(found.phrase)
-        }
-        textDocumentProxy.insertText(text)
+        assistant.type(text, into: target)
+        assistant.refresh(target)
+    }
+
+    /// Follows what the text field asks for. An email or web address is not prose.
+    private func refreshTyping() {
+        let proxy = textDocumentProxy
+        let isAddress = [.emailAddress, .URL, .webSearch].contains(proxy.keyboardType ?? .default)
+        assistant.options = TypingAssistant.Options(
+            corrects: store.autocorrects && proxy.autocorrectionType != .no && !isAddress,
+            capitalization: store.autocapitalizes && !isAddress ? proxy.autocapitalizationType ?? .sentences : .none,
+            usesFullStopShortcut: store.fullStopShortcut && !isAddress
+        )
+        assistant.refresh(target)
     }
 
     private func refreshAccess() {
@@ -215,6 +237,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func applyTranscriptDiff(_ fullText: String) {
+        assistant.reset()
         var target = fullText
         if lastInsertedText.isEmpty {
             if let before = textDocumentProxy.documentContextBeforeInput,
@@ -250,4 +273,15 @@ final class KeyboardViewController: UIInputViewController {
         lastInsertedText = ""
         insertedLeadingSpace = false
     }
+}
+
+/// Looks the proxy up each time, because iOS can swap it while the keyboard is open.
+@MainActor
+private struct DocumentTarget: TypingTarget {
+    weak var controller: UIInputViewController?
+
+    var textBefore: String { controller?.textDocumentProxy.documentContextBeforeInput ?? "" }
+    var textAfter: String { controller?.textDocumentProxy.documentContextAfterInput ?? "" }
+    func insertText(_ text: String) { controller?.textDocumentProxy.insertText(text) }
+    func deleteBackward() { controller?.textDocumentProxy.deleteBackward() }
 }

@@ -5,7 +5,7 @@ enum KeyPage {
 }
 
 enum KeyboardMetrics {
-    static let keyHeight: CGFloat = 46
+    static let keyHeight: CGFloat = 50
     static let rowGap: CGFloat = 9
     static let keyGap: CGFloat = 6
     /// Three rows of keys. Emoji, history and live words use the same space.
@@ -16,10 +16,13 @@ enum KeyboardMetrics {
 /// the oak key stays put while this area changes.
 struct TypingKeysView: View {
     @Binding var page: KeyPage
+    @ObservedObject var assistant: TypingAssistant
     let onInsertText: (String) -> Void
     let onDelete: (DeletionUnit) -> Void
 
     @State private var shift: ShiftState = .off
+    @State private var shiftTappedAt = Date.distantPast
+    private static let doubleTap: TimeInterval = 0.35
 
     private enum ShiftState {
         case off, on, locked
@@ -35,6 +38,9 @@ struct TypingKeysView: View {
                 }
                 .padding(.horizontal, page == .letters && index == 1 ? 19 : 0)
             }
+        }
+        .onChange(of: assistant.wantsCapital, initial: true) { _, capital in
+            if shift != .locked { shift = capital ? .on : .off }
         }
     }
 
@@ -68,10 +74,13 @@ struct TypingKeysView: View {
         switch key {
         case "shift":
             Button {
-                switch shift {
-                case .off: shift = .on
-                case .on: shift = .locked
-                case .locked: shift = .off
+                // Twice in a row locks, even when the first tap turned a capital off.
+                let isDoubleTap = Date().timeIntervalSince(shiftTappedAt) < Self.doubleTap
+                shiftTappedAt = isDoubleTap ? .distantPast : Date()
+                if isDoubleTap, shift != .locked {
+                    shift = .locked
+                } else {
+                    shift = shift == .off ? .on : .off
                 }
             } label: {
                 Image(systemName: shift == .locked ? "capslock.fill" : shift == .on ? "shift.fill" : "shift")
@@ -89,7 +98,7 @@ struct TypingKeysView: View {
         default:
             Button(display(key)) {
                 onInsertText(display(key))
-                if shift == .on { shift = .off }
+                if shift == .on, !assistant.capitalizesEverything { shift = .off }
             }
             .buttonStyle(KeyButtonStyle())
         }

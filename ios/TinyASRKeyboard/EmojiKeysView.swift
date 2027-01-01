@@ -8,6 +8,9 @@ struct EmojiKeysView: View {
     let onInsertText: (String) -> Void
     let onDelete: (DeletionUnit) -> Void
 
+    /// What is left for three rows under the results.
+    private static let searchKeyHeight = (KeyboardMetrics.contentHeight - 40 - 5 - 8) / 3
+
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 8)
 
     var body: some View {
@@ -96,12 +99,12 @@ struct EmojiKeysView: View {
             // Same columns as the letters, with a gap where shift would be.
             ForEach(["qwertyuiop", "asdfghjkl", "zxcvbnm"], id: \.self) { row in
                 HStack(spacing: KeyboardMetrics.keyGap) {
-                    if row == "zxcvbnm" { Color.clear.frame(width: 46, height: 34) }
+                    if row == "zxcvbnm" { Color.clear.frame(width: 46, height: Self.searchKeyHeight) }
                     ForEach(row.map(String.init), id: \.self) { key in
                         Button(key) { query.append(key) }
-                            .buttonStyle(KeyButtonStyle(height: 34))
+                            .buttonStyle(KeyButtonStyle(height: Self.searchKeyHeight))
                     }
-                    if row == "zxcvbnm" { DeleteKey(height: 34, onDelete: delete) }
+                    if row == "zxcvbnm" { DeleteKey(height: Self.searchKeyHeight, onDelete: delete) }
                 }
                 .padding(.horizontal, row == "asdfghjkl" ? 19 : 0)
             }

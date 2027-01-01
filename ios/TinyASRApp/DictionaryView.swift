@@ -4,6 +4,7 @@ import SwiftUI
 struct DictionaryView: View {
     @ObservedObject private var dictionary = PersonalDictionary.shared
     @State private var editing: DictionaryEntry?
+    @State private var didForget = false
 
     var body: some View {
         List {
@@ -31,6 +32,15 @@ struct DictionaryView: View {
                 }
             } footer: {
                 Text("Add names and words Oakenkey gets wrong. It listens for them, and when it hears something that isn’t a real word but sounds close, it writes yours instead. The list stays on this device.")
+            }
+            Section {
+                Button("Forget Undone Corrections", role: .destructive) {
+                    RejectedCorrections.clear()
+                    didForget = true
+                }
+                .disabled(didForget)
+            } footer: {
+                Text("When you undo a correction, Oakenkey stops correcting that word. This starts over.")
             }
         }
         .navigationTitle("Dictionary")

@@ -31,6 +31,18 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(formatLists, forKey: Keys.formatLists) }
     }
 
+    @Published var autocorrects: Bool {
+        didSet { sharedDefaults.set(autocorrects, forKey: Keys.autocorrects) }
+    }
+
+    @Published var autocapitalizes: Bool {
+        didSet { sharedDefaults.set(autocapitalizes, forKey: Keys.autocapitalizes) }
+    }
+
+    @Published var fullStopShortcut: Bool {
+        didSet { sharedDefaults.set(fullStopShortcut, forKey: Keys.fullStopShortcut) }
+    }
+
     @Published private(set) var lastDetectedLanguage: String?
 
     private enum Keys {
@@ -39,6 +51,9 @@ final class ModelStore: NSObject, ObservableObject {
         static let autoCopyToClipboard = "tinyasr.autoCopyToClipboard"
         static let cleanupTranscripts = "tinyasr.cleanupTranscripts"
         static let formatLists = "tinyasr.formatLists"
+        static let autocorrects = "oakenkey.autocorrects"
+        static let autocapitalizes = "oakenkey.autocapitalizes"
+        static let fullStopShortcut = "oakenkey.fullStopShortcut"
         static let lastDetectedLanguage = "tinyasr.lastDetectedLanguage"
     }
 
@@ -59,6 +74,9 @@ final class ModelStore: NSObject, ObservableObject {
         self.autoCopyToClipboard = defaults.object(forKey: Keys.autoCopyToClipboard) as? Bool ?? true
         self.cleanupTranscripts = defaults.object(forKey: Keys.cleanupTranscripts) as? Bool ?? false
         self.formatLists = defaults.object(forKey: Keys.formatLists) as? Bool ?? true
+        self.autocorrects = defaults.object(forKey: Keys.autocorrects) as? Bool ?? true
+        self.autocapitalizes = defaults.object(forKey: Keys.autocapitalizes) as? Bool ?? true
+        self.fullStopShortcut = defaults.object(forKey: Keys.fullStopShortcut) as? Bool ?? true
         self.lastDetectedLanguage = defaults.string(forKey: Keys.lastDetectedLanguage)
         super.init()
         refreshDownloadedPacks()
@@ -72,6 +90,9 @@ final class ModelStore: NSObject, ObservableObject {
         autoCopyToClipboard = flag(Keys.autoCopyToClipboard, default: true)
         cleanupTranscripts = flag(Keys.cleanupTranscripts, default: false)
         formatLists = flag(Keys.formatLists, default: true)
+        fullStopShortcut = flag(Keys.fullStopShortcut, default: true)
+        autocapitalizes = flag(Keys.autocapitalizes, default: true)
+        autocorrects = flag(Keys.autocorrects, default: true)
     }
 
     var modelsDirectory: URL {

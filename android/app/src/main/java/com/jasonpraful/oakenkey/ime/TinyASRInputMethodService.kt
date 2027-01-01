@@ -39,6 +39,11 @@ class TinyASRInputMethodService : InputMethodService() {
     private var pressDownTime = 0L
     private var lastInserted = ""
     private var lastInsertedIsPrivate = false
+
+    /** The result arrives after the user may have moved on, so remember where dictation began. */
+    private var dictationIsPrivate = false
+    private var dictationField = 0
+    private var currentField = 0
     private var statusView: TextView? = null
     private var micBtn: Button? = null
     private var voicePanel: View? = null
@@ -293,6 +298,8 @@ class TinyASRInputMethodService : InputMethodService() {
         isListening = true
         isFinalizing = false
         lastInserted = ""
+        dictationIsPrivate = isPrivateField(currentInputEditorInfo)
+        dictationField = currentField
         micBtn?.text = "Listening… (Release or Tap to Stop)"
         statusView?.text = "Listening…"
         val context = currentInputConnection?.getTextBeforeCursor(400, 0)?.toString().orEmpty()
@@ -305,9 +312,9 @@ class TinyASRInputMethodService : InputMethodService() {
                 statusView?.post {
                     isListening = false
                     isFinalizing = false
-                    if (text.isNotEmpty()) replaceTranscript(text)
+                    val inserted = text.isNotEmpty() && replaceTranscript(text)
                     micBtn?.text = "Hold to Speak"
-                    statusView?.text = if (text.isNotEmpty()) "Inserted" else "Hold mic to speak"
+                    statusView?.text = if (inserted) "Inserted" else "Hold mic to speak"
                 }
             },
             onError = { err ->
@@ -330,8 +337,10 @@ class TinyASRInputMethodService : InputMethodService() {
         engine.stop()
     }
 
-    private fun replaceTranscript(text: String) {
-        val connection = currentInputConnection ?: return
+    private fun replaceTranscript(text: String): Boolean {
+        // Never type a password into whatever field came next.
+        if (dictationIsPrivate && dictationField != currentField) return false
+        val connection = currentInputConnection ?: return false
         if (lastInserted.isNotEmpty()) {
             connection.deleteSurroundingText(lastInserted.length, 0)
         }
@@ -340,10 +349,11 @@ class TinyASRInputMethodService : InputMethodService() {
         val inserted = prefix + text
         connection.commitText(inserted, 1)
         lastInserted = inserted
-        lastInsertedIsPrivate = isPrivateField(currentInputEditorInfo)
-        if (lastInsertedIsPrivate) return
+        lastInsertedIsPrivate = dictationIsPrivate || isPrivateField(currentInputEditorInfo)
+        if (lastInsertedIsPrivate) return true
         store.clipboardHistory.record(text, fromDictation = true)
         if (store.autoCopyToClipboard) copyToClipboard(text)
+        return true
     }
 
     /** Password fields, and fields such as private browsing that ask keyboards not to learn. */
@@ -377,6 +387,11 @@ class TinyASRInputMethodService : InputMethodService() {
             clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE_CLIP, true) }
         }
         getSystemService<ClipboardManager>()?.setPrimaryClip(clip)
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        if (!restarting) currentField += 1
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {

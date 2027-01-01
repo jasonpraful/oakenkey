@@ -40,6 +40,8 @@ object EmojiCatalog {
         "kiss" to "😘",
         "sad" to "😢",
         "cry" to "😢",
+        "crying" to "😢",
+        "sobbing" to "😭",
         "angry" to "😡",
         "ok" to "👌",
         "okay" to "👌",

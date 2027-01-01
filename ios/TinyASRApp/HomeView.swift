@@ -15,6 +15,7 @@ private struct EngineHostView: UIViewRepresentable {
 
 struct HomeView: View {
     @EnvironmentObject private var store: ModelStore
+    @ObservedObject private var history = ClipboardHistory.shared
     @StateObject private var engine = TinyASRWebEngine(store: .shared)
     @State private var micGranted: Bool = false
     @State private var scratchpadText: String = ""
@@ -22,7 +23,6 @@ struct HomeView: View {
     @State private var capturingDictation: Bool = false
     @State private var copiedBanner: Bool = false
     @State private var showKeyboardPreview: Bool = false
-    @State private var previewKeyboardHeight: CGFloat = VoiceKeyboardView.compactHeight
     @StateObject private var previewAccess = KeyboardAccessState(hasFullAccess: true)
     @FocusState private var scratchpadFocused: Bool
 
@@ -91,14 +91,26 @@ struct HomeView: View {
                     Toggle("Auto-Detect Spoken Language", isOn: $store.autoDetectEnabled)
                     Toggle("Also Copy to Clipboard", isOn: $store.autoCopyToClipboard)
                     Toggle("Clean Up Transcript", isOn: $store.cleanupTranscripts)
+                    Toggle("Format Spoken Lists", isOn: $store.formatLists)
                 } header: {
                     Text("Dictation")
                 } footer: {
-                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji.")
+                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji. Saying “one, buy milk, two, call the bank” makes a numbered list.")
                 }
 
                 Section {
-                    TextField("Tap here, switch to Oakenkey, then type or tap the mic…", text: $scratchpadText, axis: .vertical)
+                    Toggle("Clipboard History", isOn: $history.isEnabled)
+                    if !history.items.isEmpty {
+                        Button("Clear Clipboard History", role: .destructive) { history.clear() }
+                    }
+                } header: {
+                    Text("Clipboard")
+                } footer: {
+                    Text("Touch and hold the keyboard’s Paste button to see recent dictations and copied text. The last \(ClipboardHistory.maxUnpinned) items are kept on this device and deleted after 24 hours, except ones you pin. Turning this off deletes the history.")
+                }
+
+                Section {
+                    TextField("Tap here, switch to Oakenkey, then type or hold the oak key…", text: $scratchpadText, axis: .vertical)
                         .lineLimit(1...8)
                         .focused($scratchpadFocused)
                         .id("try-dictation-field")
@@ -180,7 +192,7 @@ struct HomeView: View {
                     VStack(spacing: 0) {
                         Form {
                             Section("Live Transcript Output") {
-                                Text(scratchpadText.isEmpty ? "Tap the mic below…" : scratchpadText)
+                                Text(scratchpadText.isEmpty ? "Hold the oak key below…" : scratchpadText)
                                     .foregroundStyle(scratchpadText.isEmpty ? .secondary : .primary)
                             }
                         }
@@ -189,6 +201,7 @@ struct HomeView: View {
                             engine: engine,
                             store: store,
                             access: previewAccess,
+                            history: history,
                             onSwitchToNativeKeyboard: { showKeyboardPreview = false },
                             onDismissKeyboard: { showKeyboardPreview = false },
                             onBackspace: {
@@ -196,17 +209,11 @@ struct HomeView: View {
                             },
                             onInsertText: { scratchpadText += $0 },
                             onReturn: { scratchpadText += "\n" },
-                            onCopyLast: {
-                                guard !scratchpadText.isEmpty else { return false }
-                                UIPasteboard.general.string = scratchpadText
-                                return true
-                            },
+                            onPasteText: { scratchpadText += $0 },
                             onUndoLast: { scratchpadText = "" },
-                            dictationContext: { scratchpadText },
-                            onPreferredHeightChange: { previewKeyboardHeight = $0 }
+                            dictationContext: { scratchpadText }
                         )
-                        .frame(height: previewKeyboardHeight)
-                        .animation(.easeInOut(duration: 0.2), value: previewKeyboardHeight)
+                        .frame(height: VoiceKeyboardView.height)
                         .background(Color(uiColor: KeyboardChrome.fill))
                     }
                     .navigationTitle("Keyboard Preview")
@@ -221,6 +228,7 @@ struct HomeView: View {
             .onAppear {
                 refreshMicStatus()
                 store.refreshDownloadedPacks()
+                history.reload()
                 wireEngineCallbacks()
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-screenshotKeyboardPreview") {
@@ -272,9 +280,7 @@ struct HomeView: View {
         engine.onFinalizedText = { fullText in
             if !fullText.isEmpty {
                 applySessionText(fullText)
-                if store.autoCopyToClipboard {
-                    UIPasteboard.general.string = fullText
-                }
+                history.recordDictation(fullText, alsoCopy: store.autoCopyToClipboard)
             }
         }
     }

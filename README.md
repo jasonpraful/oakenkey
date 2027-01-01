@@ -23,6 +23,8 @@ Oakenkey types letters, numbers, and punctuation, and it can turn speech into te
 - Say a name plus emoji, such as “smiley emoji”, to insert that emoji
 - Optionally clean up a transcript on the device after dictation
 - Insert the transcript into the current text field
+- Say "one, buy milk, two, call the bank" to get a numbered list
+- Tap Paste for your latest dictation or copied text, or touch and hold it for the history
 - Switch back to the system keyboard, or hide the keyboard
 - Download only the language packs you need
 
@@ -43,7 +45,7 @@ When a language pack is downloaded, Hugging Face receives ordinary HTTPS request
 - `ios/` — SwiftUI companion app and keyboard extension, generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 - `android/` — Jetpack Compose companion app, `InputMethodService`, and JNI bridge
 - `shared/catalog.json` — language-pack catalog
-- `shared/assets/` — core runtime files (`tinyasr.wasm`, `silero_vad.onnx`, `tinylid.bin`, `tinypar.tpar`)
+- `shared/assets/` — core runtime files (`tinyasr-relaxed.wasm` with `tinyasr.wasm` as its fallback, `silero_vad.onnx`, `tinylid.bin`, `tinypar.tpar`)
 - `scripts/prepare-android-tinyasr.sh` — builds `libtinyasr.a` for Android ABIs
 - `docs/` — privacy policy, terms, support, logo, screenshots, App Store notes, and the public GitHub Pages site
 

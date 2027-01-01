@@ -1,0 +1,211 @@
+import Foundation
+import UIKit
+
+/// Recent dictations and copied text, kept only on this device.
+///
+/// iOS does not tell a keyboard about copies made while it is closed, and may ask
+/// the user before text copied in another app is read. So the system clipboard is
+/// only read when the user taps Paste or opens the history, never on its own.
+@MainActor
+final class ClipboardHistory: ObservableObject {
+    struct Item: Codable, Identifiable, Equatable {
+        enum Source: String, Codable { case dictation, clipboard }
+
+        var id = UUID()
+        let text: String
+        var source: Source
+        var date: Date
+        var isPinned = false
+    }
+
+    static let maxUnpinned = 20
+    static let lifetime: TimeInterval = 24 * 60 * 60
+    private static let maxCharacters = 20_000
+
+    static let shared = ClipboardHistory(
+        directory: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ModelStore.appGroupID),
+        defaults: UserDefaults(suiteName: ModelStore.appGroupID) ?? .standard,
+        pasteboard: .general
+    )
+
+    @Published private(set) var items: [Item] = []
+    @Published var isEnabled: Bool {
+        didSet {
+            defaults.set(isEnabled, forKey: Keys.enabled)
+            if !isEnabled { clear() }
+        }
+    }
+
+    private enum Keys {
+        static let enabled = "oakenkey.clipboardHistoryEnabled"
+        static let seenChange = "oakenkey.seenPasteboardChange"
+    }
+
+    private let fileURL: URL?
+    private let defaults: UserDefaults
+    private let pasteboard: UIPasteboard
+    private let now: () -> Date
+    /// What Paste inserts when nothing newer was copied. Kept apart from `items`
+    /// so Paste still works with history turned off.
+    private var latestText: String?
+
+    init(directory: URL?, defaults: UserDefaults, pasteboard: UIPasteboard, now: @escaping () -> Date = Date.init) {
+        self.fileURL = directory?.appendingPathComponent("clipboard-history.json")
+        self.defaults = defaults
+        self.pasteboard = pasteboard
+        self.now = now
+        self.isEnabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        reload()
+    }
+
+    /// The app and the keyboard are separate processes, so each rereads the file
+    /// before showing or changing it.
+    func reload() {
+        let enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        if enabled != isEnabled { isEnabled = enabled }
+        let stored = load()
+        items = pruned(stored)
+        if items != stored { save() }
+        // It was deleted, cleared or expired, possibly from the other process.
+        if isEnabled, let latestText, latestText.count <= Self.maxCharacters,
+           !items.contains(where: { $0.text == latestText }) {
+            self.latestText = nil
+        }
+    }
+
+    // MARK: - Recording
+
+    func recordDictation(_ text: String, alsoCopy: Bool) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if alsoCopy { pasteboard.string = text }
+        markPasteboardSeen()
+        latestText = text
+        add(text, source: .dictation)
+    }
+
+    /// Call after writing to the pasteboard ourselves, so it is not taken for a new copy.
+    func markPasteboardSeen() {
+        defaults.set(pasteboard.changeCount, forKey: Keys.seenChange)
+    }
+
+    // MARK: - Pasting
+
+    /// Whichever is newer: the last dictation, or text copied since then.
+    func textToPaste() -> String? {
+        reload()
+        importNewCopy()
+        if let latestText { return latestText }
+        if let newest = items.max(by: { $0.date < $1.date }) { return newest.text }
+        return pasteboard.hasStrings ? pasteboard.string : nil
+    }
+
+    enum PastePreview: Equatable {
+        case text(String)
+        /// Something was copied elsewhere. Showing its text would mean reading it,
+        /// which can make iOS ask the user for permission.
+        case copied
+        case nothing
+    }
+
+    /// What `textToPaste()` would insert, without reading the clipboard.
+    var pastePreview: PastePreview {
+        let hasNewCopy = defaults.object(forKey: Keys.seenChange) as? Int != pasteboard.changeCount
+        if hasNewCopy, pasteboard.hasStrings { return .copied }
+        if let text = latestText ?? items.max(by: { $0.date < $1.date })?.text {
+            // One line is shown, so a long copy need not be laid out in full.
+            return .text(String(text.prefix(80)).replacingOccurrences(of: "\n", with: " "))
+        }
+        return pasteboard.hasStrings ? .copied : .nothing
+    }
+
+    /// Adds text copied elsewhere since the last look.
+    func importNewCopy() {
+        guard defaults.object(forKey: Keys.seenChange) as? Int != pasteboard.changeCount else { return }
+        guard pasteboard.hasStrings else {
+            // An image or file was copied. There is no text to offer from it.
+            markPasteboardSeen()
+            return
+        }
+        // nil means the user declined the system prompt. Leave it unseen so the
+        // next tap can ask again.
+        guard let text = pasteboard.string else { return }
+        markPasteboardSeen()
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        latestText = text
+        add(text, source: .clipboard)
+    }
+
+    // MARK: - Editing
+
+    func togglePin(_ item: Item) {
+        update { items in
+            guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+            items[index].isPinned.toggle()
+        }
+    }
+
+    func delete(_ item: Item) {
+        if latestText == item.text { latestText = nil }
+        update { $0.removeAll { $0.id == item.id } }
+    }
+
+    func clear() {
+        latestText = nil
+        items = []
+        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+    }
+
+    /// Pinned first, then newest.
+    var sortedItems: [Item] {
+        items.sorted { $0.isPinned != $1.isPinned ? $0.isPinned : $0.date > $1.date }
+    }
+
+    private func add(_ text: String, source: Item.Source) {
+        guard isEnabled, text.count <= Self.maxCharacters else { return }
+        update { items in
+            if let index = items.firstIndex(where: { $0.text == text }) {
+                items[index].date = now()
+                items[index].source = source
+            } else {
+                items.append(Item(text: text, source: source, date: now()))
+            }
+        }
+    }
+
+    private func update(_ change: (inout [Item]) -> Void) {
+        var current = load()
+        change(&current)
+        items = pruned(current)
+        save()
+    }
+
+    private func pruned(_ all: [Item]) -> [Item] {
+        let cutoff = now().addingTimeInterval(-Self.lifetime)
+        let recent = all.filter { !$0.isPinned && $0.date > cutoff }
+            .sorted { $0.date > $1.date }
+            .prefix(Self.maxUnpinned)
+        return all.filter(\.isPinned) + recent
+    }
+
+    // MARK: - Storage
+
+    private func load() -> [Item] {
+        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return [] }
+        return (try? JSONDecoder().decode([Item].self, from: data)) ?? []
+    }
+
+    private func save() {
+        guard var fileURL else { return }
+        guard !items.isEmpty else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // Copied text can be private. Keep it out of iCloud and computer backups.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? fileURL.setResourceValues(values)
+    }
+}

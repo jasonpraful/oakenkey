@@ -1,510 +1,491 @@
 import SwiftUI
 import UIKit
 
+/// Where iOS puts the keyboard. On iPhone Duo it sits inside a rounded system
+/// panel, and with the phone closed the system globe and mic buttons are drawn
+/// over the keyboard's bottom corners. A keyboard cannot ask about the fold, so
+/// this is worked out from the space it was given.
+enum KeyboardPlacement {
+    case fullWidth
+    /// In a panel with room for the system buttons beside the keyboard.
+    case panel
+    /// In a panel with the system buttons over the bottom corners.
+    case panelUnderSystemButtons
+
+    /// Space the closed Duo needs for each system button.
+    static let systemButtonWidth: CGFloat = 54
+
+    init(keyboardWidth: CGFloat, screenWidth: CGFloat, isPhone: Bool) {
+        let sideGap = (screenWidth - keyboardWidth) / 2
+        if !isPhone || sideGap < 1 {
+            self = .fullWidth
+        } else {
+            self = sideGap < 44 ? .panelUnderSystemButtons : .panel
+        }
+    }
+}
+
 /// Full Access can change after the keyboard is on screen. The controller
-/// publishes it so the voice pad does not re-read UIKit during every audio tick.
+/// publishes it so the keyboard does not re-read UIKit during every audio tick.
 @MainActor
 final class KeyboardAccessState: ObservableObject {
     @Published var hasFullAccess: Bool
+    @Published var placement: KeyboardPlacement = .fullWidth
 
     init(hasFullAccess: Bool) {
         self.hasFullAccess = hasFullAccess
     }
 }
 
-/// Oakenkey voice pad. Idle, listening, and finishing share one fixed height.
+/// One keyboard with one oak key. Typing and dictation share the same layout and
+/// the same height, so the conversation behind never jumps.
 struct VoiceKeyboardView: View {
     @ObservedObject var engine: TinyASRWebEngine
     @ObservedObject var store: ModelStore
     @ObservedObject var access: KeyboardAccessState
+    @ObservedObject var history: ClipboardHistory
 
     let onSwitchToNativeKeyboard: () -> Void
     let onDismissKeyboard: () -> Void
     let onBackspace: () -> Void
-    var onInsertText: (String) -> Void = { _ in }
-    var onReturn: () -> Void = {}
-    let onCopyLast: () -> Bool
+    let onInsertText: (String) -> Void
+    let onReturn: () -> Void
+    let onPasteText: (String) -> Void
     let onUndoLast: () -> Void
+    /// Removes what was heard so far and ignores the rest of this dictation.
+    var onDiscard: (() -> Void)?
     var dictationContext: () -> String = { "" }
     var onStartDictation: () -> Void = {}
-    var onPreferredHeightChange: (CGFloat) -> Void = { _ in }
 
-    @State private var didCopy = false
-    @State private var hasLastTranscript = false
-    @State private var meterLevel: CGFloat = 0.08
-    @State private var showTyping = false
-    @State private var typingOnEmoji = false
+    static let height: CGFloat = 300
 
-    private let impact = UIImpactFeedbackGenerator(style: .medium)
+    @State private var page: KeyPage = .letters
+    @State private var emojiQuery = ""
+    @State private var isSearchingEmoji = false
+    @State private var showHistory = false
+    /// The user asked for dictation. Covers the wait while the engine boots.
+    @State private var wantsDictation = false
+    @State private var isHandsFree = false
+    @State private var canUndo = false
+    @State private var notice: String?
+    @State private var pastePreview: ClipboardHistory.PastePreview = .nothing
+    @State private var haptics = OakHaptics()
+    @State private var rollover = OakKeyRollover()
 
     var body: some View {
-        VStack(spacing: 6) {
-            topBar
-
-            if showTyping || !access.hasFullAccess {
-                TypingKeysView(
-                    onInsertText: onInsertText,
-                    onBackspace: onBackspace,
-                    onReturn: onReturn,
-                    onEmojiChange: { typingOnEmoji = $0 }
-                )
-                .padding(.top, 2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                if !access.hasFullAccess {
-                    Text("Typing works without Full Access. Dictation needs Allow Full Access.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 4)
-                }
-            } else {
-                transcriptPanel
-                voicePad
-                editRow
-            }
+        VStack(spacing: 0) {
+            content
+                .frame(height: 44 + 8 + KeyboardMetrics.contentHeight, alignment: .top)
+                .background(touchCatcher)
+            bottomRow
+                .background(touchCatcher)
+                .padding(.top, KeyboardMetrics.rowGap)
+                .padding(.horizontal, access.placement == .panelUnderSystemButtons ? KeyboardPlacement.systemButtonWidth - 6 : 0)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(uiColor: KeyboardChrome.fill))
+        .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
+        .background(access.placement == .fullWidth ? Color(uiColor: KeyboardChrome.fill) : .clear)
         .ignoresSafeArea()
-        .onAppear {
-            if !access.hasFullAccess { showTyping = true }
-            onPreferredHeightChange(preferredKeyboardHeight)
-            if screenshotLiveTranscript != nil {
-                meterLevel = 0.62
-                hasLastTranscript = true
-            }
-        }
-        .onChange(of: preferredKeyboardHeight) { _, height in
-            onPreferredHeightChange(height)
-        }
-        .onChange(of: showTyping) { _, typing in
-            if !typing { typingOnEmoji = false }
-            onPreferredHeightChange(preferredKeyboardHeight)
-        }
-        .onChange(of: typingOnEmoji) { _, _ in
-            onPreferredHeightChange(preferredKeyboardHeight)
+        .onDisappear {
+            showHistory = false
+            haptics.stop()
         }
         .onChange(of: access.hasFullAccess) { _, granted in
-            if !granted { showTyping = true }
-            onPreferredHeightChange(preferredKeyboardHeight)
+            if !granted { showHistory = false }
         }
-        .onChange(of: isListening) { _, listening in
-            if !listening {
-                meterLevel = 0.08
+        .onChange(of: engine.state) { old, state in
+            switch state {
+            case .error(let message):
+                wantsDictation = false
+                notice = message
+            case .ready where old == .finalizing:
+                wantsDictation = false
+                canUndo = !engine.sessionText.isEmpty && !wasDiscarded
+            default:
+                break
             }
         }
-        .onChange(of: liveDisplayText) { _, text in
-            if !text.isEmpty {
-                hasLastTranscript = true
-            }
+        .onChange(of: history.items) { _, _ in refreshPastePreview() }
+        .task(id: notice) {
+            guard notice != nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { notice = nil }
         }
-        .onChange(of: engine.audioLevel) { _, level in
-            guard isListening else { return }
-            followLevel(level)
-        }
-        .task(id: isListening) {
-            guard isListening else { return }
-            while !Task.isCancelled && isListening {
-                followLevel(engine.audioLevel)
-                try? await Task.sleep(for: .milliseconds(40))
+        .task(id: access.hasFullAccess) {
+            // Neither check reads the copied text, so iOS does not ask the user.
+            while !Task.isCancelled, access.hasFullAccess {
+                if !isDictating { refreshPastePreview() }
+                try? await Task.sleep(for: .seconds(1))
             }
-            meterLevel = 0.08
         }
     }
 
-    static let compactHeight: CGFloat = 260
-    static let typingHeight: CGFloat = 260
-    static let emojiHeight: CGFloat = 304
-
-    private var preferredKeyboardHeight: CGFloat {
-        if showTyping || !access.hasFullAccess {
-            return typingOnEmoji ? Self.emojiHeight : Self.typingHeight
-        }
-        return Self.compactHeight
+    /// iOS passes touches on fully clear keyboard pixels to the app behind. In a
+    /// system panel that would lose taps beside an icon or between keys. The
+    /// corners stay clear, because the system buttons are there.
+    private var touchCatcher: some View {
+        Color(uiColor: KeyboardChrome.fill)
+            .opacity(access.placement == .fullWidth ? 0 : 0.02)
+            .padding(.vertical, -KeyboardMetrics.rowGap / 2)
     }
 
-    private var topBar: some View {
-        HStack(spacing: 8) {
-            Menu {
-                Button {
-                    store.selectedLanguage = "auto"
-                } label: {
-                    Label("Auto-Detect", systemImage: store.selectedLanguage == "auto" ? "checkmark" : "waveform")
+    // MARK: - Above the bottom row
+
+    @ViewBuilder
+    private var content: some View {
+        if isDictating {
+            VStack(spacing: 8) {
+                dictationStrip
+                liveWords
+            }
+        } else if showHistory {
+            ClipboardHistoryView(
+                history: history,
+                onPick: { item in
+                    showHistory = false
+                    paste(item.text)
+                },
+                onClose: { showHistory = false }
+            )
+        } else if page == .emoji {
+            EmojiKeysView(
+                query: $emojiQuery,
+                isSearching: $isSearchingEmoji,
+                onInsertText: type,
+                onBackspace: backspace
+            )
+        } else {
+            VStack(spacing: 8) {
+                typingStrip
+                TypingKeysView(page: $page, onInsertText: type, onBackspace: backspace)
+            }
+        }
+    }
+
+    private var typingStrip: some View {
+        HStack(spacing: 6) {
+            Button { page = .emoji } label: {
+                Image(systemName: "face.smiling").font(.system(size: 21))
+            }
+            .buttonStyle(StripButtonStyle())
+            .accessibilityLabel("Emoji")
+
+            if !access.hasFullAccess {
+                message("Dictation and paste need Allow Full Access in Settings.", symbol: "lock")
+            } else if let notice {
+                message(notice, symbol: "exclamationmark.circle")
+            } else {
+                PasteButton(preview: pastePreview, onPaste: pasteNewest, onShowHistory: openHistory)
+                if canUndo {
+                    Button {
+                        canUndo = false
+                        onUndoLast()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(StripButtonStyle())
+                    .accessibilityLabel("Undo last insertion")
+                } else {
+                    languageMenu
                 }
+            }
 
-                if !store.downloadedPacks.isEmpty {
-                    Divider()
-                    ForEach(availableLanguageCodes, id: \.self) { code in
-                        Button {
-                            store.selectedLanguage = code
-                        } label: {
-                            Label(
-                                LanguageCatalog.displayName(forCode: code),
-                                systemImage: store.selectedLanguage == code ? "checkmark" : "globe"
-                            )
+            if access.hasFullAccess {
+                Button { startDictation(handsFree: true) } label: {
+                    Image(systemName: "mic.fill").font(.system(size: 18))
+                }
+                .buttonStyle(StripButtonStyle())
+                .accessibilityLabel("Start dictation")
+            }
+        }
+        .frame(height: 44)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24).onEnded { value in
+                if value.translation.height > 30, abs(value.translation.width) < value.translation.height {
+                    onDismissKeyboard()
+                }
+            }
+        )
+    }
+
+    private func message(_ text: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+            Text(text)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.system(size: 13, weight: .medium))
+        .padding(.horizontal, 6)
+    }
+
+    private var languageMenu: some View {
+        Menu {
+            Button {
+                store.selectedLanguage = "auto"
+            } label: {
+                Label("Auto-Detect", systemImage: store.selectedLanguage == "auto" ? "checkmark" : "waveform")
+            }
+            if !store.downloadedPacks.isEmpty {
+                Divider()
+                ForEach(availableLanguageCodes, id: \.self) { code in
+                    Button {
+                        store.selectedLanguage = code
+                    } label: {
+                        if store.selectedLanguage == code {
+                            Label(LanguageCatalog.displayName(forCode: code), systemImage: "checkmark")
+                        } else {
+                            Text(LanguageCatalog.displayName(forCode: code))
                         }
                     }
                 }
-            } label: {
-                Label(activeLanguageLabel, systemImage: "globe")
-                    .font(.footnote.weight(.medium))
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-
-            Spacer(minLength: 4)
-
-            Button(typingVisible ? "Dictate" : "Type") {
-                if typingVisible, access.hasFullAccess {
-                    showTyping = false
-                } else {
-                    enterTyping()
-                }
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .disabled(!access.hasFullAccess)
-
-            transcriptActions
-                .opacity(showTranscriptActions ? 1 : 0)
-                .disabled(!showTranscriptActions)
-                .allowsHitTesting(showTranscriptActions)
-                .accessibilityHidden(!showTranscriptActions)
-
-            Button(action: onDismissKeyboard) {
-                Image(systemName: "keyboard.chevron.compact.down")
-                    .font(.footnote.weight(.medium))
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .accessibilityLabel("Hide keyboard")
+        } label: {
+            Text(store.selectedLanguage == "auto" ? "Auto" : store.selectedLanguage.uppercased())
+                .font(.system(size: 15, weight: .semibold))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
+        .accessibilityLabel("Dictation language, \(LanguageCatalog.displayName(forCode: store.selectedLanguage))")
     }
 
-    private var transcriptActions: some View {
-        HStack(spacing: 8) {
-            Button {
-                if onCopyLast() {
-                    didCopy = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { didCopy = false }
-                }
-            } label: {
-                Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
-                    .font(.footnote.weight(.medium))
+    private var dictationStrip: some View {
+        HStack(spacing: 6) {
+            if onDiscard != nil, !isFinalizing {
+                Button(action: discard) { Image(systemName: "xmark") }
+                    .buttonStyle(StripButtonStyle())
+                    .accessibilityLabel("Discard dictation")
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .accessibilityLabel(didCopy ? "Copied" : "Copy")
-
-            Button {
-                onUndoLast()
-                hasLastTranscript = false
-            } label: {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.footnote.weight(.medium))
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .accessibilityLabel("Undo last dictation")
-        }
-    }
-
-    private var transcriptPanel: some View {
-        Text(transcriptCaption)
-            .font(.subheadline)
-            .foregroundStyle(liveDisplayText.isEmpty ? Color.secondary : Color.primary)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .center)
-            .accessibilityLabel(liveDisplayText.isEmpty ? transcriptCaption : "Live transcript, \(liveDisplayText)")
-    }
-
-    private var voicePad: some View {
-        VStack(spacing: 4) {
-            Text(statusLine)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(statusColor)
-                .frame(maxWidth: .infinity)
-                .frame(height: 16)
+            Text(dictationStatus)
+                .font(.system(size: 14.5))
+                .foregroundStyle(Color(uiColor: KeyboardChrome.inkSecondary))
                 .lineLimit(1)
-
-            HStack(spacing: 14) {
-                VoiceLevelMeter(level: meterDisplayLevel, active: isListening)
-                micButton
-                VoiceLevelMeter(level: meterDisplayLevel, active: isListening, mirrored: true)
+                .minimumScaleFactor(0.8)
+                .padding(.leading, 8)
+            Spacer(minLength: 0)
+            if !isHandsFree, !isFinalizing {
+                Label("Slide up to lock", systemImage: "lock.open")
+                    .font(.system(size: 14, weight: .medium))
+                    .fixedSize()
+                    .padding(.trailing, 6)
             }
-            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
+        .frame(height: 44)
     }
 
-    private var micButton: some View {
-        Button(action: toggleDictation) {
-            ZStack {
-                Circle()
-                    .fill(recordFill)
-                    .frame(width: 56, height: 56)
-                    .overlay {
-                        Circle()
-                            .stroke(Color.white.opacity(isListening ? 0.35 : 0), lineWidth: 2)
+    private var liveWords: some View {
+        // Settled words are solid. The phrase still being heard is fainter, and
+        // turns solid the moment dictation stops.
+        let settled = trailing(engine.sessionText, limit: max(40, 150 - engine.livePartial.count))
+        let partial = trailing(engine.livePartial, limit: 150)
+        let gap = settled.isEmpty || partial.isEmpty || settled.hasSuffix("\n") ? "" : " "
+        return (Text(settled + gap) + Text(partial).foregroundColor(
+            Color(uiColor: KeyboardChrome.ink).opacity(isFinalizing ? 1 : 0.7)
+        ))
+        .font(.system(size: 24, weight: .medium))
+        .lineSpacing(1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .padding(.horizontal, 10)
+        .frame(height: KeyboardMetrics.contentHeight)
+        .clipped()
+        .accessibilityLabel("Live transcript")
+        .accessibilityValue(settled + gap + partial)
+    }
+
+    // MARK: - Bottom row
+
+    private var bottomRow: some View {
+        HStack(spacing: KeyboardMetrics.keyGap) {
+            if !isDictating {
+                Button(page == .letters && !showHistory ? "123" : "ABC") {
+                    if showHistory {
+                        showHistory = false
+                        page = .letters
+                    } else {
+                        page = page == .letters ? .numbers : .letters
                     }
-                    .shadow(color: recordFill.opacity(isListening ? 0.45 : 0), radius: isListening ? 8 : 0)
-
-                if isFinalizing || (!canStartOrStop && !isListening) {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: isListening ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
+                    isSearchingEmoji = false
+                    emojiQuery = ""
                 }
+                .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: OakKey.height))
             }
-            .frame(width: 56, height: 56)
-        }
-        .buttonStyle(.plain)
-        .disabled(isFinalizing || !canStartOrStop)
-        .accessibilityLabel(isListening ? "Stop dictation" : "Start dictation")
-        .transaction { $0.animation = nil }
-    }
 
-    private var editRow: some View {
-        HStack(spacing: 8) {
-            Button(action: onSwitchToNativeKeyboard) {
-                Image(systemName: "globe")
-                    .font(.system(size: 16, weight: .medium))
+            // The system panel on iPhone Duo always has its own globe.
+            if access.placement == .fullWidth {
+                Button(action: onSwitchToNativeKeyboard) {
+                    Image(systemName: "globe").font(.system(size: 19))
+                }
+                .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: OakKey.height))
+                .accessibilityLabel("Switch keyboard")
+                .accessibilityAction(named: "Hide keyboard", onDismissKeyboard)
             }
-            .buttonStyle(VoicePadKeyStyle())
-            .accessibilityLabel("Switch to native keyboard")
 
-            Button("space") { onInsertText(" ") }
-                .buttonStyle(VoicePadKeyStyle(wide: true))
-                .frame(maxWidth: .infinity)
+            OakKey(
+                mode: oakMode,
+                level: CGFloat(engine.audioLevel),
+                haptics: haptics,
+                rollover: rollover,
+                onSpace: {
+                    if page == .emoji, isSearchingEmoji, !showHistory {
+                        emojiQuery.append(" ")
+                    } else {
+                        canUndo = false
+                        onInsertText(" ")
+                    }
+                },
+                onTalk: { startDictation(handsFree: false) },
+                onLetGo: stopDictation,
+                onKeepListening: { isHandsFree = true },
+                onStop: stopDictation
+            )
 
-            Button(action: onBackspace) {
-                Image(systemName: "delete.left")
-                    .font(.system(size: 16, weight: .medium))
+            if !isDictating {
+                Button {
+                    rollover.commitPendingTap()
+                    canUndo = false
+                    onReturn()
+                } label: {
+                    Image(systemName: "return")
+                }
+                .buttonStyle(KeyButtonStyle(kind: .function, width: 62, height: OakKey.height))
+                .accessibilityLabel("Return")
             }
-            .buttonStyle(VoicePadKeyStyle())
-            .accessibilityLabel("Backspace")
-
-            Button(action: onReturn) {
-                Image(systemName: "return")
-                    .font(.system(size: 16, weight: .medium))
-            }
-            .buttonStyle(VoicePadKeyStyle())
-            .accessibilityLabel("Return")
         }
     }
 
-    private var typingVisible: Bool {
-        showTyping || !access.hasFullAccess
+    private var oakMode: OakKey.Mode {
+        if !access.hasFullAccess { return .spaceOnly }
+        if isFinalizing { return .finishing }
+        guard isDictating else { return .ready }
+        return isHandsFree ? .handsFree : .held
     }
 
-    private var showTranscriptActions: Bool {
-        hasLastTranscript && engine.state != .listening && !typingVisible
+    // MARK: - Typing
+
+    private func type(_ text: String) {
+        rollover.commitPendingTap()
+        canUndo = false
+        onInsertText(text)
     }
 
-    private var transcriptCaption: String {
-        if let screenshotLiveTranscript {
-            return screenshotLiveTranscript
-        }
-        let text = liveDisplayText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty { return trailingTranscript(text) }
-        if store.downloadedPacks.isEmpty {
-            return "Download a language in the Oakenkey app"
-        }
-        if isListening { return "Listening for speech" }
-        if isFinalizing { return "Finishing transcript" }
-        if case .error(let message) = engine.state { return message }
-        return "Speak, and the words show up here"
+    private func backspace() {
+        rollover.commitPendingTap()
+        canUndo = false
+        onBackspace()
     }
 
-    private var statusLine: String {
-        if isListening { return "Listening" }
-        if isFinalizing { return "Finishing" }
-        if case .error(let message) = engine.state { return message }
-        if case .loadingModel = engine.state { return "Loading language" }
-        if case .booting = engine.state { return "Starting" }
-        if store.downloadedPacks.isEmpty { return "Language needed" }
-        return "Tap to speak"
+    // MARK: - Paste
+
+    private func refreshPastePreview() {
+        let latest = history.pastePreview
+        if latest != pastePreview { pastePreview = latest }
     }
 
-    private var statusColor: Color {
-        if isListening { return .red }
-        if case .error = engine.state { return .red }
-        if store.downloadedPacks.isEmpty { return .orange }
-        return .secondary
-    }
-
-    private var recordFill: Color {
-        if isListening { return .red }
-        if isFinalizing || !canStartOrStop { return Color(uiColor: .systemGray) }
-        return .blue
-    }
-
-    private var meterDisplayLevel: CGFloat {
-        if screenshotLiveTranscript != nil { return 0.62 }
-        return isListening ? meterLevel : 0.08
-    }
-
-    /// Attack immediately and decay over a few frames so the bars rise with
-    /// speech and settle when the speaker pauses.
-    private func followLevel(_ level: Float) {
-        let target = CGFloat(max(0.08, min(1, Double(max(level, 0)))))
-        if target >= meterLevel {
-            meterLevel = target
+    private func pasteNewest() {
+        if let text = history.textToPaste() {
+            paste(text)
         } else {
-            meterLevel = meterLevel * 0.48 + target * 0.52
+            notice = "Nothing to paste yet"
+        }
+        refreshPastePreview()
+    }
+
+    private func openHistory() {
+        haptics.play(.engage)
+        history.reload()
+        showHistory = true
+        // Reading a new copy can make iOS ask for permission, which blocks this
+        // thread. Let the history appear first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            history.importNewCopy()
+            refreshPastePreview()
         }
     }
 
-    private func trailingTranscript(_ text: String) -> String {
-        let limit = 72
-        guard text.count > limit else { return text }
-        let start = text.index(text.endIndex, offsetBy: -limit)
-        if let space = text[start...].firstIndex(of: " "), space < text.index(before: text.endIndex) {
-            return "…" + text[text.index(after: space)...]
-        }
-        return "…" + text[start...]
+    private func paste(_ text: String) {
+        notice = nil
+        onPasteText(text)
+        canUndo = true
     }
 
-    private func enterTyping() {
-        if isListening {
-            engine.stopDictation()
-        }
-        showTyping = true
-    }
+    // MARK: - Dictation
 
-    private func toggleDictation() {
-        guard !isFinalizing, canStartOrStop else { return }
-        if store.downloadedPacks.isEmpty {
-            engine.startDictation(context: dictationContext())
+    @State private var wasDiscarded = false
+
+    private func startDictation(handsFree: Bool) {
+        guard !isDictating else { return }
+        notice = nil
+        canUndo = false
+        wasDiscarded = false
+        showHistory = false
+        page = .letters
+        isHandsFree = handsFree
+        guard !store.downloadedPacks.isEmpty else {
+            notice = "Download a language in the Oakenkey app first."
             return
         }
-        impact.impactOccurred()
-        if isListening {
-            engine.stopDictation()
-        } else {
-            onStartDictation()
-            engine.startDictation(context: dictationContext())
-        }
+        wantsDictation = true
+        onStartDictation()
+        engine.startDictation(context: dictationContext())
     }
 
-    private var screenshotLiveTranscript: String? {
-        #if DEBUG
-        guard ProcessInfo.processInfo.arguments.contains("-screenshotLiveTranscript") else { return nil }
-        return "Hey, how are you doing today?"
-        #else
-        return nil
-        #endif
+    private func stopDictation() {
+        wantsDictation = false
+        engine.stopDictation()
     }
 
-    private var isListening: Bool {
-        screenshotLiveTranscript != nil || engine.state == .listening
+    private func discard() {
+        wasDiscarded = true
+        onDiscard?()
+        stopDictation()
     }
 
-    private var isFinalizing: Bool {
-        engine.state == .finalizing
-    }
+    private var isFinalizing: Bool { engine.state == .finalizing }
 
-    private var canStartOrStop: Bool {
+    private var isDictating: Bool {
         switch engine.state {
-        case .ready, .listening, .error: return true
-        case .booting, .loadingModel, .finalizing: return false
+        case .listening, .loadingModel, .finalizing: return true
+        case .booting: return wantsDictation
+        case .ready, .error: return false
         }
     }
 
-    private var liveDisplayText: String {
-        // The engine already ran punctuation and cleanup. Doing that again
-        // while the meter redraws blocks the keyboard on every audio tick.
-        [engine.sessionText, engine.livePartial]
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: engine.sessionText.hasSuffix("\n") || engine.livePartial.hasPrefix("\n") ? "" : " ")
+    private var dictationStatus: String {
+        switch engine.state {
+        case .finalizing: return "Finishing"
+        case .loadingModel, .booting: return "Getting ready"
+        default: return "Listening on this \(UIDevice.current.model)"
+        }
+    }
+
+    private func trailing(_ text: String, limit: Int) -> String {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard text.count > limit else { return text }
+        let tail = text.suffix(limit)
+        guard let space = tail.firstIndex(of: " ") else { return "…" + tail }
+        return "…" + tail[tail.index(after: space)...]
     }
 
     private var availableLanguageCodes: [String] {
         let codes = store.downloadedPacks.flatMap(\.langs)
         return Array(NSOrderedSet(array: codes).compactMap { $0 as? String })
     }
-
-    private var activeLanguageLabel: String {
-        if let detected = engine.detectedLanguage, store.selectedLanguage == "auto" {
-            return "Auto · \(LanguageCatalog.displayName(forCode: detected))"
-        }
-        return LanguageCatalog.displayName(forCode: store.selectedLanguage)
-    }
-
 }
 
-enum KeyboardChrome {
-    static let fill = UIColor { trait in
-        if trait.userInterfaceStyle == .dark {
-            return UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)
-        }
-        return UIColor(red: 0.82, green: 0.84, blue: 0.86, alpha: 1)
-    }
-
-    static let keyFill = UIColor { trait in
-        if trait.userInterfaceStyle == .dark {
-            return UIColor(red: 0.28, green: 0.28, blue: 0.30, alpha: 1)
-        }
-        return UIColor.white
-    }
-
-    static let keyFillEmphasized = UIColor { trait in
-        if trait.userInterfaceStyle == .dark {
-            return UIColor(red: 0.22, green: 0.22, blue: 0.24, alpha: 1)
-        }
-        return UIColor(red: 0.68, green: 0.71, blue: 0.75, alpha: 1)
-    }
-}
-
-private struct VoicePadKeyStyle: ButtonStyle {
-    var wide: Bool = false
-
+/// Plain 44-point control for the row above the letters.
+struct StripButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.medium))
-            .frame(minWidth: wide ? 72 : 40, minHeight: 36)
-            .padding(.horizontal, wide ? 10 : 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(uiColor: KeyboardChrome.keyFill))
-            )
-            .opacity(configuration.isPressed ? 0.65 : 1)
-    }
-}
-
-/// Bars whose height follows the current microphone level. Speech makes the
-/// whole cluster rise and fall; silence drops it back to a short idle row.
-private struct VoiceLevelMeter: View {
-    let level: CGFloat
-    var active: Bool
-    var mirrored: Bool = false
-
-    private let weights: [CGFloat] = [0.42, 0.62, 0.82, 1, 0.88, 0.68, 0.48]
-
-    var body: some View {
-        let bars = mirrored ? Array(weights.reversed()) : weights
-        HStack(alignment: .center, spacing: 4) {
-            ForEach(bars.indices, id: \.self) { index in
-                Capsule()
-                    .fill(active ? Color.red.opacity(0.94) : Color.primary.opacity(0.22))
-                    .frame(width: 5, height: 6 + level * bars[index] * 36)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 44)
-        .animation(.easeOut(duration: 0.08), value: level)
-        .accessibilityHidden(true)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
     }
 }

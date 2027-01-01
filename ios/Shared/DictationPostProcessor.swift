@@ -5,14 +5,11 @@ enum DictationPostProcessor {
         _ text: String,
         words: [SpokenPunctuation.TimedWord] = [],
         eouProbability: Double? = nil,
-        cleanup: Bool
+        cleanup: Bool,
+        formatLists: Bool = false
     ) -> String {
-        let formatted = SpokenPunctuation.apply(text, words: words, eouProbability: eouProbability)
-        return cleanup ? TranscriptCleanup.apply(formatted) : formatted
-    }
-
-    static func apply(_ text: String, cleanup: Bool) -> String {
-        let formatted = SpokenPunctuation.apply(text)
-        return cleanup ? TranscriptCleanup.apply(formatted) : formatted
+        var result = SpokenPunctuation.apply(text, words: words, eouProbability: eouProbability)
+        if cleanup { result = TranscriptCleanup.apply(result) }
+        return formatLists ? SpokenList.apply(result) : result
     }
 }

@@ -6,13 +6,10 @@ object DictationPostProcessor {
         words: List<SpokenPunctuation.TimedWord> = emptyList(),
         eouProbability: Double? = null,
         cleanup: Boolean,
+        formatLists: Boolean = false,
     ): String {
-        val formatted = SpokenPunctuation.apply(text, words, eouProbability)
-        return if (cleanup) TranscriptCleanup.apply(formatted) else formatted
-    }
-
-    fun apply(text: String, cleanup: Boolean): String {
-        val formatted = SpokenPunctuation.apply(text)
-        return if (cleanup) TranscriptCleanup.apply(formatted) else formatted
+        var result = SpokenPunctuation.apply(text, words, eouProbability)
+        if (cleanup) result = TranscriptCleanup.apply(result)
+        return if (formatLists) SpokenList.apply(result) else result
     }
 }

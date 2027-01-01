@@ -10,6 +10,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.getSystemService
 import com.jasonpraful.oakenkey.engine.TinyASREngine
@@ -35,11 +36,15 @@ class TinyASRInputMethodService : InputMethodService() {
     private var lastInserted = ""
     private var statusView: TextView? = null
     private var micBtn: Button? = null
+    private var voicePanel: View? = null
+    private var historyPanel: LinearLayout? = null
+    private val onClipChanged = ClipboardManager.OnPrimaryClipChangedListener { rememberCopiedText() }
 
     override fun onCreate() {
         super.onCreate()
         store = ModelStore(this)
         engine = TinyASREngine(this, store)
+        getSystemService<ClipboardManager>()?.addPrimaryClipChangedListener(onClipChanged)
     }
 
     override fun onCreateInputView(): View {
@@ -140,8 +145,124 @@ class TinyASRInputMethodService : InputMethodService() {
         bottomRow.addView(copyBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
         bottomRow.addView(backspaceBtn, LinearLayout.LayoutParams(dp(56), dp(48)))
 
+        val pasteBtn = Button(this).apply {
+            text = "Paste"
+            isAllCaps = false
+            setOnClickListener { pasteLatest() }
+            setOnLongClickListener {
+                showHistory()
+                true
+            }
+        }
+        bottomRow.addView(pasteBtn, 2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+
         root.addView(bottomRow)
-        return root
+
+        val history = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(16))
+            visibility = View.GONE
+        }
+        voicePanel = root
+        historyPanel = history
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(root)
+            addView(history, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(300)))
+        }
+    }
+
+    private fun pasteLatest() {
+        // Live text is still being replaced in the field while dictating.
+        if (isListening || isFinalizing) return
+        val text = store.clipboardHistory.textToPaste() ?: primaryClipText()
+        if (text.isNullOrEmpty()) statusView?.text = "Nothing to paste" else paste(text)
+    }
+
+    private fun paste(text: String) {
+        currentInputConnection?.commitText(text, 1)
+        showVoicePanel()
+    }
+
+    private fun showVoicePanel() {
+        historyPanel?.visibility = View.GONE
+        voicePanel?.visibility = View.VISIBLE
+    }
+
+    private fun showHistory() {
+        if (isListening || isFinalizing) return
+        val panel = historyPanel ?: return
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        fun textButton(label: String, onClick: (Button) -> Unit) = Button(this).apply {
+            text = label
+            isAllCaps = false
+            setOnClickListener { onClick(this) }
+        }
+        val items = store.clipboardHistory.items
+
+        panel.removeAllViews()
+        panel.addView(LinearLayout(this).apply {
+            addView(textButton("Back") { showVoicePanel() })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            if (items.isNotEmpty()) {
+                // The second tap confirms.
+                addView(textButton("Clear all") { button ->
+                    if (button.text == "Delete all?") {
+                        store.clipboardHistory.clear()
+                        showHistory()
+                    } else {
+                        button.text = "Delete all?"
+                    }
+                })
+            }
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (items.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = if (store.clipboardHistoryEnabled) {
+                    "Nothing here yet. Your dictations and copied text stay on this device for 24 hours."
+                } else {
+                    "Clipboard history is off. Turn it on in the Oakenkey app."
+                }
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setPadding(dp(16), dp(40), dp(16), dp(16))
+            })
+        }
+        for (item in items) {
+            list.addView(LinearLayout(this).apply {
+                addView(TextView(context).apply {
+                    text = item.text
+                    contentDescription = (if (item.fromDictation) "Dictation: " else "Copied: ") + item.text
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    minHeight = dp(48)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setOnClickListener { paste(item.text) }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(textButton(if (item.pinned) "Unpin" else "Pin") {
+                    store.clipboardHistory.togglePin(item)
+                    showHistory()
+                })
+                addView(textButton("Delete") {
+                    store.clipboardHistory.delete(item)
+                    showHistory()
+                })
+            })
+        }
+        panel.addView(ScrollView(this).apply { addView(list) })
+        voicePanel?.visibility = View.GONE
+        panel.visibility = View.VISIBLE
+    }
+
+    private fun primaryClipText(): String? =
+        getSystemService<ClipboardManager>()?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+
+    private fun rememberCopiedText() {
+        val clip = getSystemService<ClipboardManager>()?.primaryClip ?: return
+        // Password managers mark what they copy as sensitive. Never keep that.
+        val sensitive = clip.description.extras?.getBoolean(SENSITIVE_CLIP) ?: false
+        if (!sensitive) primaryClipText()?.let { store.clipboardHistory.record(it, fromDictation = false) }
     }
 
     private fun startDictation() {
@@ -195,6 +316,7 @@ class TinyASRInputMethodService : InputMethodService() {
         val inserted = prefix + text
         connection.commitText(inserted, 1)
         lastInserted = inserted
+        store.clipboardHistory.record(text, fromDictation = true)
         if (store.autoCopyToClipboard) copyToClipboard(text)
     }
 
@@ -217,12 +339,19 @@ class TinyASRInputMethodService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         if (isListening || isFinalizing) stopDictation()
+        showVoicePanel()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
+        getSystemService<ClipboardManager>()?.removePrimaryClipChangedListener(onClipChanged)
         engine.release()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        /** ClipDescription.EXTRA_IS_SENSITIVE, which is only defined from API 33. */
+        const val SENSITIVE_CLIP = "android.content.extra.IS_SENSITIVE"
     }
 }

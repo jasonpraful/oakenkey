@@ -167,12 +167,6 @@ struct VoiceKeyboardView: View {
 
     private var typingStrip: some View {
         HStack(spacing: 6) {
-            Button { page = .emoji } label: {
-                Image(systemName: "face.smiling").font(.system(size: 21))
-            }
-            .buttonStyle(StripButtonStyle())
-            .accessibilityLabel("Emoji")
-
             if !access.hasFullAccess {
                 message("Dictation and paste need Allow Full Access in Settings.", symbol: "lock")
             } else if let notice {
@@ -313,10 +307,24 @@ struct VoiceKeyboardView: View {
                     isSearchingEmoji = false
                     emojiQuery = ""
                 }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: OakKey.height))
+                .buttonStyle(KeyButtonStyle(kind: .function, width: sideKeyWidth, height: OakKey.height))
+
+                // Beside 123, where the Apple keyboard has it. It stays there while
+                // emoji are open, so the oak key never moves.
+                Button {
+                    page = page == .emoji && !showHistory ? .letters : .emoji
+                    showHistory = false
+                    isSearchingEmoji = false
+                    emojiQuery = ""
+                } label: {
+                    Image(systemName: page == .emoji && !showHistory ? "face.smiling.inverse" : "face.smiling")
+                        .font(.system(size: 20))
+                }
+                .buttonStyle(KeyButtonStyle(kind: .function, width: sideKeyWidth, height: OakKey.height))
+                .accessibilityLabel("Emoji")
             }
 
-            GlobeKey(connect: connectGlobe)
+            GlobeKey(width: sideKeyWidth, connect: connectGlobe)
                 .accessibilityAction(named: "Hide keyboard", onDismissKeyboard)
 
             OakKey(
@@ -347,10 +355,16 @@ struct VoiceKeyboardView: View {
                 } label: {
                     Image(systemName: "return")
                 }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: 62, height: OakKey.height))
+                .buttonStyle(KeyButtonStyle(kind: .function, width: sideKeyWidth + 10, height: OakKey.height))
                 .accessibilityLabel("Return")
             }
         }
+    }
+
+    /// Narrow where space is tight, so the oak key stays easy to hit.
+    private var sideKeyWidth: CGFloat {
+        if access.placement == .panelUnderSystemButtons { return 37 }
+        return UIDevice.current.userInterfaceIdiom == .pad ? 52 : 42
     }
 
     private var oakMode: OakKey.Mode {

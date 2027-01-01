@@ -4,6 +4,7 @@ import UIKit
 /// Switches keyboards. Always on screen, so there is a way out even where iOS
 /// does not draw a globe of its own.
 struct GlobeKey: View {
+    let width: CGFloat
     /// Connects the button to iOS: a tap switches, a hold lists the keyboards.
     /// That needs the real touch events, which SwiftUI does not pass on.
     let connect: (UIButton) -> Void
@@ -13,7 +14,7 @@ struct GlobeKey: View {
     var body: some View {
         Image(systemName: "globe")
             .font(.system(size: 19))
-            .modifier(KeyFace(kind: .function, width: 46, height: OakKey.height, isPressed: isPressed))
+            .modifier(KeyFace(kind: .function, width: width, height: OakKey.height, isPressed: isPressed))
             .accessibilityHidden(true)
             .overlay { TouchArea(connect: connect, isPressed: $isPressed) }
     }

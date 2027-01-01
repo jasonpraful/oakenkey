@@ -137,6 +137,9 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             "vocabulary": PersonalDictionary.shared.entries.map(\.word).joined(separator: " | "),
             "session": session,
         ]
+        if let microphone = store.microphone {
+            payload["microphone"] = ["name": microphone.name, "builtIn": microphone.isBuiltIn]
+        }
         #if DEBUG
         debugWavFed = false
         if Self.debugDictationWavURL() != nil {
@@ -153,8 +156,9 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         engineLog.info("Starting dictation pack=\(resolved.pack.id, privacy: .public) lang=\(resolved.lang, privacy: .public)")
         // tinyasrStart is async. Returning a Promise makes WKWebView raise
         // "JavaScript execution returned a result of an unsupported type".
+        let microphone = store.microphone
         startTask = Task { @MainActor in
-            await Self.activateCaptureSession()
+            await Self.activateCaptureSession(microphone: microphone)
             evaluateJS("void window.tinyasrStart(\(jsonStr))", label: "tinyasrStart", reportFailure: true)
         }
     }
@@ -279,18 +283,18 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
 
     /// Opening the session can take a few hundred milliseconds. On the main thread
     /// that would freeze the keys.
-    private static let audioQueue = DispatchQueue(label: "com.jasonpraful.oakenkey.audio", qos: .userInitiated)
+    nonisolated static let audioQueue = DispatchQueue(label: "com.jasonpraful.oakenkey.audio", qos: .userInitiated)
 
-    private static func activateCaptureSession() async {
+    private static func activateCaptureSession(microphone: Microphone?) async {
         await withCheckedContinuation { done in
             audioQueue.async {
-                openCaptureSession()
+                openCaptureSession(microphone: microphone)
                 done.resume()
             }
         }
     }
 
-    private nonisolated static func openCaptureSession() {
+    private nonisolated static func openCaptureSession(microphone: Microphone?) {
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(
@@ -301,6 +305,9 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             // iOS mutes haptics while recording unless asked not to. The oak key
             // still has to knock when it is locked or released.
             try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+            // Nil goes back to the one iOS would use, also when the chosen one is away.
+            let input = microphone.flatMap { chosen in session.availableInputs?.first { $0.uid == chosen.id } }
+            try? session.setPreferredInput(input)
             try session.setActive(true)
             engineLog.info("Capture session active rate=\(session.sampleRate, privacy: .public)")
         } catch {
@@ -1233,12 +1240,21 @@ extension TinyASRWebEngine {
       return Float32Array.from(out);
     }
 
-    async function requestMic(raw) {
-      return navigator.mediaDevices.getUserMedia({
-        audio: raw
-          ? { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-          : { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+    async function requestMic(raw, deviceId) {
+      const audio = { channelCount: 1, echoCancellation: !raw, noiseSuppression: !raw, autoGainControl: !raw };
+      // Not "exact", so a headset that just went away does not stop the dictation.
+      if (deviceId) audio.deviceId = { ideal: deviceId };
+      return navigator.mediaDevices.getUserMedia({ audio });
+    }
+
+    // The engine picks its own input, so the choice has to be made here too. Names
+    // stay hidden until the microphone has been open once.
+    async function chosenMic(wanted) {
+      if (!wanted) return null;
+      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      return inputs.find((d) => d.label === wanted.name)
+        || (wanted.builtIn && inputs.find((d) => /iphone|ipad|built-in/i.test(d.label)))
+        || null;
     }
 
     // Goes up each time the microphone is opened or closed. Opening waits several
@@ -1247,19 +1263,33 @@ extension TinyASRWebEngine {
 
     async function openBrowserMic() {
       const turn = ++micTurn;
-      let stream;
-      try {
-        stream = await requestMic(true);
-      } catch (err) {
-        log("info", "raw mic unavailable, retrying processed capture: " + String(err));
-        stream = await requestMic(false);
-      }
+      const wanted = activeConfig && activeConfig.microphone;
+      const open = async (deviceId) => {
+        try {
+          return await requestMic(true, deviceId);
+        } catch (err) {
+          log("info", "raw mic unavailable, retrying processed capture: " + String(err));
+          return requestMic(false, deviceId);
+        }
+      };
+      let device = await chosenMic(wanted);
+      let stream = await open(device && device.deviceId);
       const checkStillWanted = () => {
         if (turn === micTurn) return;
         stream.getTracks().forEach((track) => track.stop());
         throw new Error("The microphone was closed while opening");
       };
       checkStillWanted();
+      if (wanted && !device) {
+        device = await chosenMic(wanted);
+        checkStillWanted();
+        if (device && device.label !== stream.getAudioTracks()[0].label) {
+          stream.getTracks().forEach((track) => track.stop());
+          stream = await open(device.deviceId);
+          checkStillWanted();
+        }
+      }
+      log("info", "mic in use: " + stream.getAudioTracks()[0].label + (wanted ? ", chosen: " + wanted.name : ""));
       mediaStream = stream;
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") await audioCtx.resume();

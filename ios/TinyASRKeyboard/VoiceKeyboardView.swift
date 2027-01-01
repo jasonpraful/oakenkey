@@ -64,6 +64,7 @@ struct VoiceKeyboardView: View {
 
     static let height: CGFloat = 300
 
+    @ObservedObject private var microphones = Microphones.shared
     @State private var page: KeyPage = .letters
     @State private var emojiQuery = ""
     @State private var isSearchingEmoji = false
@@ -122,6 +123,7 @@ struct VoiceKeyboardView: View {
             if !Task.isCancelled { notice = nil }
         }
         .task(id: access.hasFullAccess) {
+            if access.hasFullAccess { microphones.refresh() }
             // The copied text itself is only read for someone who chose All Apps.
             while !Task.isCancelled, access.hasFullAccess {
                 if !isDictating {
@@ -257,6 +259,13 @@ struct VoiceKeyboardView: View {
             } label: {
                 Label("Style", systemImage: "textformat")
                 Text(store.dictationStyle.name)
+            }
+            .pickerStyle(.menu)
+            Picker(selection: $store.microphone) {
+                MicrophoneChoices(microphones: microphones, chosen: store.microphone)
+            } label: {
+                Label("Microphone", systemImage: "mic")
+                Text(store.microphone?.name ?? "Automatic")
             }
             .pickerStyle(.menu)
             Divider()
@@ -529,6 +538,20 @@ struct VoiceKeyboardView: View {
     private var availableLanguageCodes: [String] {
         let codes = store.downloadedPacks.flatMap(\.langs)
         return Array(NSOrderedSet(array: codes).compactMap { $0 as? String })
+    }
+}
+
+/// The rows of a microphone picker, in the keyboard and in the app.
+struct MicrophoneChoices: View {
+    @ObservedObject var microphones: Microphones
+    let chosen: Microphone?
+
+    var body: some View {
+        Text("Automatic").tag(Microphone?.none)
+        ForEach(microphones.choices(including: chosen)) { microphone in
+            Text(microphones.isConnected(microphone) ? microphone.name : "\(microphone.name) (not connected)")
+                .tag(Microphone?.some(microphone))
+        }
     }
 }
 

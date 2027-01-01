@@ -18,6 +18,7 @@ struct HomeView: View {
 
     @EnvironmentObject private var store: ModelStore
     @ObservedObject private var history = ClipboardHistory.shared
+    @ObservedObject private var microphones = Microphones.shared
     @ObservedObject private var dictionary = PersonalDictionary.shared
     @StateObject private var engine = TinyASRWebEngine(store: .shared)
     @Environment(\.scenePhase) private var scenePhase
@@ -39,14 +40,16 @@ struct HomeView: View {
             ScrollViewReader { proxy in
             List {
                 Section {
-                    HStack {
-                        Label("Microphone", systemImage: "mic.fill")
-                        Spacer()
-                        if micGranted {
-                            Label("Allowed", systemImage: "checkmark.circle.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(.green)
-                        } else {
+                    if micGranted {
+                        Picker(selection: $store.microphone) {
+                            MicrophoneChoices(microphones: microphones, chosen: store.microphone)
+                        } label: {
+                            Label("Microphone", systemImage: "mic.fill")
+                        }
+                    } else {
+                        HStack {
+                            Label("Microphone", systemImage: "mic.fill")
+                            Spacer()
                             Button("Allow") {
                                 requestMicPermission()
                             }
@@ -94,7 +97,7 @@ struct HomeView: View {
                 } header: {
                     Text("Setup")
                 } footer: {
-                    Text("Typing works after you add the keyboard. Turn on Allow Full Access for dictation.")
+                    Text("Typing works after you add the keyboard. Turn on Allow Full Access for dictation. If the microphone you choose is not connected, iOS picks one.")
                 }
 
                 Section {
@@ -258,7 +261,10 @@ struct HomeView: View {
             .sheet(isPresented: $showPasteGuide) { PasteGuideView(history: history) }
             .sheet(isPresented: $editingLifetime) { ClipboardLifetimeView(history: history) }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { history.reload() }
+                if phase == .active {
+                    history.reload()
+                    microphones.refresh()
+                }
             }
             .sheet(isPresented: $showKeyboardPreview) {
                 NavigationStack {
@@ -307,6 +313,7 @@ struct HomeView: View {
                 refreshMicStatus()
                 store.refreshDownloadedPacks()
                 history.reload()
+                microphones.refresh()
                 wireEngineCallbacks()
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-screenshotKeyboardPreview") {
@@ -406,11 +413,17 @@ struct HomeView: View {
     private func requestMicPermission() {
         if #available(iOS 17.0, *) {
             AVAudioApplication.requestRecordPermission { granted in
-                Task { @MainActor in micGranted = granted }
+                Task { @MainActor in
+                    micGranted = granted
+                    microphones.refresh()
+                }
             }
         } else {
             AVAudioSession.sharedInstance().requestRecordPermission { granted in
-                Task { @MainActor in micGranted = granted }
+                Task { @MainActor in
+                    micGranted = granted
+                    microphones.refresh()
+                }
             }
         }
     }

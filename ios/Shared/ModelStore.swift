@@ -56,6 +56,11 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(dictationStyle.rawValue, forKey: Keys.dictationStyle) }
     }
 
+    /// Nil lets iOS choose.
+    @Published var microphone: Microphone? {
+        didSet { sharedDefaults.set(microphone.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.microphone) }
+    }
+
     @Published var showsSuggestions: Bool {
         didSet { sharedDefaults.set(showsSuggestions, forKey: Keys.showsSuggestions) }
     }
@@ -80,6 +85,7 @@ final class ModelStore: NSObject, ObservableObject {
         static let autocapitalizes = "oakenkey.autocapitalizes"
         static let fullStopShortcut = "oakenkey.fullStopShortcut"
         static let dictationStyle = "oakenkey.dictationStyle"
+        static let microphone = "oakenkey.microphone"
         static let showsSuggestions = "oakenkey.showsSuggestions"
         static let usesTextReplacements = "oakenkey.usesTextReplacements"
         static let swipesToType = "oakenkey.swipesToType"
@@ -109,6 +115,7 @@ final class ModelStore: NSObject, ObservableObject {
         self.autocapitalizes = defaults.object(forKey: Keys.autocapitalizes) as? Bool ?? true
         self.fullStopShortcut = defaults.object(forKey: Keys.fullStopShortcut) as? Bool ?? true
         self.dictationStyle = Self.style(defaults)
+        self.microphone = Self.storedMicrophone(defaults)
         self.showsSuggestions = defaults.object(forKey: Keys.showsSuggestions) as? Bool ?? true
         self.usesTextReplacements = defaults.object(forKey: Keys.usesTextReplacements) as? Bool ?? true
         self.swipesToType = defaults.object(forKey: Keys.swipesToType) as? Bool ?? true
@@ -131,11 +138,16 @@ final class ModelStore: NSObject, ObservableObject {
         autocapitalizes = flag(Keys.autocapitalizes, default: true)
         autocorrects = flag(Keys.autocorrects, default: true)
         dictationStyle = Self.style(sharedDefaults)
+        microphone = Self.storedMicrophone(sharedDefaults)
         showsSuggestions = flag(Keys.showsSuggestions, default: true)
         usesTextReplacements = flag(Keys.usesTextReplacements, default: true)
         swipesToType = flag(Keys.swipesToType, default: true)
         keyHaptics = Self.strength(sharedDefaults, Keys.keyHaptics, default: .light)
         spaceHaptics = Self.strength(sharedDefaults, Keys.spaceHaptics, default: .medium)
+    }
+
+    private static func storedMicrophone(_ defaults: UserDefaults) -> Microphone? {
+        defaults.data(forKey: Keys.microphone).flatMap { try? JSONDecoder().decode(Microphone.self, from: $0) }
     }
 
     private static func style(_ defaults: UserDefaults) -> DictationStyle {

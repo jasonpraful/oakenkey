@@ -44,6 +44,7 @@ class TinyASRInputMethodService : InputMethodService() {
     private var dictationIsPrivate = false
     private var dictationField = 0
     private var currentField = 0
+    private var currentFieldIdentity: List<Any?> = emptyList()
     private var statusView: TextView? = null
     private var micBtn: Button? = null
     private var voicePanel: View? = null
@@ -339,7 +340,8 @@ class TinyASRInputMethodService : InputMethodService() {
 
     private fun replaceTranscript(text: String): Boolean {
         // Never type a password into whatever field came next.
-        if (dictationIsPrivate && dictationField != currentField) return false
+        val moved = dictationField != currentField || !isPrivateField(currentInputEditorInfo)
+        if (dictationIsPrivate && moved) return false
         val connection = currentInputConnection ?: return false
         if (lastInserted.isNotEmpty()) {
             connection.deleteSurroundingText(lastInserted.length, 0)
@@ -391,7 +393,12 @@ class TinyASRInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        if (!restarting) currentField += 1
+        // Browsers can report a move between two fields on a page as a restart.
+        val identity = attribute?.run {
+            listOf(packageName, fieldId, fieldName, inputType, imeOptions, hintText?.toString(), label?.toString())
+        }.orEmpty()
+        if (!restarting || identity != currentFieldIdentity) currentField += 1
+        currentFieldIdentity = identity
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {

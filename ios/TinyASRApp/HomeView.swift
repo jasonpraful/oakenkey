@@ -14,6 +14,8 @@ private struct EngineHostView: UIViewRepresentable {
 }
 
 struct HomeView: View {
+    let onShowLanguages: () -> Void
+
     @EnvironmentObject private var store: ModelStore
     @ObservedObject private var history = ClipboardHistory.shared
     @StateObject private var engine = TinyASRWebEngine(store: .shared)
@@ -47,19 +49,28 @@ struct HomeView: View {
                         }
                     }
 
-                    HStack {
-                        Label("Language Packs", systemImage: "arrow.down.circle.fill")
-                        Spacer()
-                        if store.downloadedPacks.isEmpty {
-                            Text("None installed")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("\(store.downloadedPacks.count) ready")
-                                .font(.subheadline)
-                                .foregroundStyle(.green)
+                    Button(action: onShowLanguages) {
+                        HStack {
+                            Label("Language Packs", systemImage: "arrow.down.circle.fill")
+                            Spacer()
+                            if store.downloadedPacks.isEmpty {
+                                Text("None installed")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("\(store.downloadedPacks.count) ready")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.green)
+                            }
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
+                        // The gap between the label and the count is tappable too.
+                        .contentShape(Rectangle())
                     }
+                    .tint(.primary)
+                    .accessibilityHint("Opens the Languages tab")
 
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) {

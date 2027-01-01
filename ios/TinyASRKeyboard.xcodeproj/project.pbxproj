@@ -15,10 +15,12 @@
 		21A98BA5E092E0E7E4506768 /* LegalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE4DF6133F06ACD3BBAABCD8 /* LegalViews.swift */; };
 		24E4CCCA2B2BCC23325B1CC3 /* ModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */; };
 		27CCAE6EB4209099D450A659 /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
+		2B8816537D50634DFDE3C4E3 /* DictionaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E430ABD500A96727E69095E2 /* DictionaryView.swift */; };
 		2C757C232609C4FCBC1ACF4D /* LanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DDF1FDBB572EEC7ED5826 /* LanguagesView.swift */; };
 		2E3700A18B334DF4654EE539 /* KeyboardPlacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6941C34620269E0043A06C3 /* KeyboardPlacementTests.swift */; };
 		30CDC959BFD909B701D543BB /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866E8A454B140077852FED79 /* ClipboardHistory.swift */; };
 		30FAE4C8B544E334BC76F87A /* tinyasr-relaxed.wasm in Resources */ = {isa = PBXBuildFile; fileRef = 8D63B9A588F5410321F7B086 /* tinyasr-relaxed.wasm */; };
+		368E9C40628552D0799DB188 /* PersonalVocabularyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E65DB339A65D51C178F359B /* PersonalVocabularyTests.swift */; };
 		3D61F96834A87F30A2416ACC /* OakHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21718DB5631B788513FC28B /* OakHaptics.swift */; };
 		3E46FCA66161D7A5F1BBF0B1 /* OakBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D0283F3429A62F91052D58 /* OakBlock.swift */; };
 		442BD3BACDFC5568A948767E /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
@@ -48,7 +50,9 @@
 		9321A76F107E3DA7072C3211 /* LegalCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD701744E3DFF09F8C2D5074 /* LegalCopy.swift */; };
 		99721DBBE76F1AA3D3C2CF7A /* LICENSE-Silero-MIT.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */; };
 		9F30CE3FEBBBA12EDA4B9C0A /* EmojiKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 833FCBC942F5CB225B78B777 /* EmojiKeysView.swift */; };
+		A5C4CE389067C8CFCDEEE4E3 /* DeleteKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC46D4E83EC150B213F8656A /* DeleteKey.swift */; };
 		ABC1B7BC77767698935BA16D /* TinyASRKeyboardExt.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F8A9661EBA6450ABD5EA0EEC /* TinyASRKeyboardExt.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		B56B9BE37999E8A48B767CAF /* DeleteKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC46D4E83EC150B213F8656A /* DeleteKey.swift */; };
 		B9F7429AB2F0BCE49CFE547B /* TinyASRWebEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5577D04270661369F86DCFBD /* TinyASRWebEngine.swift */; };
 		BC7B5B92FB3FDAB13AE5829C /* ClipboardHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB04F71C33B4DB56114AC1AD /* ClipboardHistoryTests.swift */; };
 		BEBE77FF90429FE3CFF866A2 /* SpokenList.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81BB418F64DC313D56AB218 /* SpokenList.swift */; };
@@ -62,6 +66,7 @@
 		CC03704367627F70987DDF18 /* EmojiCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAB667252B3D48F881D485A6 /* EmojiCatalog.swift */; };
 		D2B395BC11D7A85C26FECDCE /* LICENSE-Silero-MIT.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6CE494CD49731B278CB76850 /* LICENSE-Silero-MIT.txt */; };
 		D55BCF789A51B271C2055384 /* SpokenPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */; };
+		D993ABA958DAAF4BFD3D17C4 /* PersonalVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 951A55CDF41361FD0996AB3A /* PersonalVocabulary.swift */; };
 		DE3E3E9E33B049BFFBF21529 /* tinyasr-relaxed.wasm in Resources */ = {isa = PBXBuildFile; fileRef = 8D63B9A588F5410321F7B086 /* tinyasr-relaxed.wasm */; };
 		E06F769C206FCFBE1E9824C1 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866E8A454B140077852FED79 /* ClipboardHistory.swift */; };
 		E19332DB91AC8C75CD71B1F1 /* EmojiKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 833FCBC942F5CB225B78B777 /* EmojiKeysView.swift */; };
@@ -69,6 +74,7 @@
 		E6730BB1F57ADF13654E053D /* SpokenList.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81BB418F64DC313D56AB218 /* SpokenList.swift */; };
 		E6952976C15DBB3616180943 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C850B6E8BFC3AB3D963B5486 /* Assets.xcassets */; };
 		E711AAC1BD7BD3904EEE7784 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 02718F5512A5018EF1B1A6A5 /* PrivacyInfo.xcprivacy */; };
+		EC12E118251110680B3419E9 /* PersonalVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 951A55CDF41361FD0996AB3A /* PersonalVocabulary.swift */; };
 		F058E28C4440E78CEC50CCD6 /* OakHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21718DB5631B788513FC28B /* OakHaptics.swift */; };
 		FAF5DABA31E12D13C3A2D087 /* OakKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34C78BC49A773F0ECF322247 /* OakKey.swift */; };
 		FDF44DA331FEB3E87BE536A8 /* TinyASRApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8354644DD6E6BDFDA453D6E4 /* TinyASRApp.swift */; };
@@ -114,6 +120,7 @@
 		03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */ = {isa = PBXFileReference; path = tinyasr.wasm; sourceTree = "<group>"; };
 		1523A6B11D871506061A1173 /* catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = catalog.json; sourceTree = "<group>"; };
 		16D0283F3429A62F91052D58 /* OakBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OakBlock.swift; sourceTree = "<group>"; };
+		1E65DB339A65D51C178F359B /* PersonalVocabularyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalVocabularyTests.swift; sourceTree = "<group>"; };
 		1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelStore.swift; sourceTree = "<group>"; };
 		21507D7491A22AF7803D83F3 /* silero_vad.onnx */ = {isa = PBXFileReference; path = silero_vad.onnx; sourceTree = "<group>"; };
 		34C78BC49A773F0ECF322247 /* OakKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OakKey.swift; sourceTree = "<group>"; };
@@ -134,6 +141,7 @@
 		894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenPunctuation.swift; sourceTree = "<group>"; };
 		8D63B9A588F5410321F7B086 /* tinyasr-relaxed.wasm */ = {isa = PBXFileReference; path = "tinyasr-relaxed.wasm"; sourceTree = "<group>"; };
 		929E2CD988D0A68EFED23E1C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		951A55CDF41361FD0996AB3A /* PersonalVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalVocabulary.swift; sourceTree = "<group>"; };
 		9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingKeysView.swift; sourceTree = "<group>"; };
 		9D11D3A7E9FAE13D01EEAEF3 /* DictationPostProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationPostProcessor.swift; sourceTree = "<group>"; };
 		A21718DB5631B788513FC28B /* OakHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OakHaptics.swift; sourceTree = "<group>"; };
@@ -148,8 +156,10 @@
 		D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-Apache-2.0.txt"; sourceTree = "<group>"; };
 		D12A40CA019A61CB03B1259D /* tinylid.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = tinylid.bin; sourceTree = "<group>"; };
 		D81BB418F64DC313D56AB218 /* SpokenList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenList.swift; sourceTree = "<group>"; };
+		DC46D4E83EC150B213F8656A /* DeleteKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeleteKey.swift; sourceTree = "<group>"; };
 		DE4DF6133F06ACD3BBAABCD8 /* LegalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalViews.swift; sourceTree = "<group>"; };
 		DF9DDF1FDBB572EEC7ED5826 /* LanguagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagesView.swift; sourceTree = "<group>"; };
+		E430ABD500A96727E69095E2 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		E6941C34620269E0043A06C3 /* KeyboardPlacementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPlacementTests.swift; sourceTree = "<group>"; };
 		EAF7B37E3BFBB67A57FE361E /* SpokenListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenListTests.swift; sourceTree = "<group>"; };
 		F8A9661EBA6450ABD5EA0EEC /* TinyASRKeyboardExt.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TinyASRKeyboardExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -207,6 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				BE6537ABA2EB59E198FF92BA /* ClipboardPasteView.swift */,
+				DC46D4E83EC150B213F8656A /* DeleteKey.swift */,
 				833FCBC942F5CB225B78B777 /* EmojiKeysView.swift */,
 				CADF1A2DDCFCB8FCC02CF639 /* Info.plist */,
 				7494250D8D46E9B788CB317D /* KeyboardViewController.swift */,
@@ -225,6 +236,7 @@
 			children = (
 				FB04F71C33B4DB56114AC1AD /* ClipboardHistoryTests.swift */,
 				E6941C34620269E0043A06C3 /* KeyboardPlacementTests.swift */,
+				1E65DB339A65D51C178F359B /* PersonalVocabularyTests.swift */,
 				EAF7B37E3BFBB67A57FE361E /* SpokenListTests.swift */,
 			);
 			path = Tests;
@@ -258,6 +270,7 @@
 				48491D6E5A6785268926C32E /* LanguageCatalog.swift */,
 				AD701744E3DFF09F8C2D5074 /* LegalCopy.swift */,
 				1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */,
+				951A55CDF41361FD0996AB3A /* PersonalVocabulary.swift */,
 				D81BB418F64DC313D56AB218 /* SpokenList.swift */,
 				894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */,
 				02E26DF20C4A8781816FCE0F /* TinyASR.entitlements */,
@@ -272,6 +285,7 @@
 			isa = PBXGroup;
 			children = (
 				C850B6E8BFC3AB3D963B5486 /* Assets.xcassets */,
+				E430ABD500A96727E69095E2 /* DictionaryView.swift */,
 				880A234BF2AB29333DC12E5B /* HomeView.swift */,
 				52E70BB8D63491DF477C08EB /* Info.plist */,
 				AB0771D223EC30EB6DBD4036 /* InstallerGateView.swift */,
@@ -430,6 +444,7 @@
 			files = (
 				BC7B5B92FB3FDAB13AE5829C /* ClipboardHistoryTests.swift in Sources */,
 				2E3700A18B334DF4654EE539 /* KeyboardPlacementTests.swift in Sources */,
+				368E9C40628552D0799DB188 /* PersonalVocabularyTests.swift in Sources */,
 				4AD1AB0E2BAD8091779E0E7F /* SpokenListTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -440,7 +455,9 @@
 			files = (
 				30CDC959BFD909B701D543BB /* ClipboardHistory.swift in Sources */,
 				7579A2E2426A4187B8C7D0D9 /* ClipboardPasteView.swift in Sources */,
+				A5C4CE389067C8CFCDEEE4E3 /* DeleteKey.swift in Sources */,
 				FFD3578B6F396645737BE143 /* DictationPostProcessor.swift in Sources */,
+				2B8816537D50634DFDE3C4E3 /* DictionaryView.swift in Sources */,
 				CC03704367627F70987DDF18 /* EmojiCatalog.swift in Sources */,
 				E19332DB91AC8C75CD71B1F1 /* EmojiKeysView.swift in Sources */,
 				678EF02B2B7EAA8A046B0E43 /* GzipDecompressor.swift in Sources */,
@@ -454,6 +471,7 @@
 				3E46FCA66161D7A5F1BBF0B1 /* OakBlock.swift in Sources */,
 				F058E28C4440E78CEC50CCD6 /* OakHaptics.swift in Sources */,
 				C1427FDC45321C6D95D72832 /* OakKey.swift in Sources */,
+				D993ABA958DAAF4BFD3D17C4 /* PersonalVocabulary.swift in Sources */,
 				E6730BB1F57ADF13654E053D /* SpokenList.swift in Sources */,
 				4CE49B09937B9CC68DE6AE70 /* SpokenPunctuation.swift in Sources */,
 				FDF44DA331FEB3E87BE536A8 /* TinyASRApp.swift in Sources */,
@@ -470,6 +488,7 @@
 			files = (
 				E06F769C206FCFBE1E9824C1 /* ClipboardHistory.swift in Sources */,
 				616A91092CFED843631A37A3 /* ClipboardPasteView.swift in Sources */,
+				B56B9BE37999E8A48B767CAF /* DeleteKey.swift in Sources */,
 				56B8A5D9AB55212722B66567 /* DictationPostProcessor.swift in Sources */,
 				5BA00F41FA09CB74CEE0C400 /* EmojiCatalog.swift in Sources */,
 				9F30CE3FEBBBA12EDA4B9C0A /* EmojiKeysView.swift in Sources */,
@@ -481,6 +500,7 @@
 				8BEFF8A965C73A086A4664DB /* OakBlock.swift in Sources */,
 				3D61F96834A87F30A2416ACC /* OakHaptics.swift in Sources */,
 				FAF5DABA31E12D13C3A2D087 /* OakKey.swift in Sources */,
+				EC12E118251110680B3419E9 /* PersonalVocabulary.swift in Sources */,
 				BEBE77FF90429FE3CFF866A2 /* SpokenList.swift in Sources */,
 				D55BCF789A51B271C2055384 /* SpokenPunctuation.swift in Sources */,
 				B9F7429AB2F0BCE49CFE547B /* TinyASRWebEngine.swift in Sources */,
@@ -561,7 +581,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -716,7 +736,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

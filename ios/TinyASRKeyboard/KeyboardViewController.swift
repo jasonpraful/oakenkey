@@ -33,14 +33,17 @@ final class KeyboardViewController: UIInputViewController {
             onDismissKeyboard: { [weak self] in
                 self?.dismissKeyboard()
             },
-            onBackspace: { [weak self] in
-                self?.textDocumentProxy.deleteBackward()
+            onDelete: { [weak self] unit in
+                guard let proxy = self?.textDocumentProxy else { return }
+                for _ in 0..<unit.count(before: proxy.documentContextBeforeInput ?? "") {
+                    proxy.deleteBackward()
+                }
             },
             onInsertText: { [weak self] text in
-                self?.textDocumentProxy.insertText(text)
+                self?.type(text)
             },
             onReturn: { [weak self] in
-                self?.textDocumentProxy.insertText("\n")
+                self?.type("\n")
             },
             onPasteText: { [weak self] text in
                 guard let self else { return }
@@ -111,6 +114,8 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         refreshAccess()
         store.reloadSettings()
+        PersonalDictionary.shared.reload()
+        loadTextReplacements()
         history.reload()
         store.refreshDownloadedPacks()
         if hasFullAccess {
@@ -170,6 +175,24 @@ final class KeyboardViewController: UIInputViewController {
             self.replaceCurrentTranscript(fullText)
             self.history.recordDictation(fullText, alsoCopy: self.store.autoCopyToClipboard)
         }
+    }
+
+    /// Does not need Full Access or any permission.
+    private func loadTextReplacements() {
+        requestSupplementaryLexicon { [weak self] lexicon in
+            let pairs = lexicon.entries.map { (shortcut: $0.userInput, phrase: $0.documentText) }
+            Task { @MainActor in self?.engine.textReplacements = TextReplacements(pairs: pairs) }
+        }
+    }
+
+    /// Ending a word swaps it for its text replacement, as the system keyboard does.
+    private func type(_ text: String) {
+        if text.count == 1, let end = text.first, end.isWhitespace || ".,?!;:)".contains(end),
+           let found = engine.textReplacements.expansion(before: textDocumentProxy.documentContextBeforeInput ?? "") {
+            for _ in found.shortcut { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.insertText(found.phrase)
+        }
+        textDocumentProxy.insertText(text)
     }
 
     private func refreshAccess() {

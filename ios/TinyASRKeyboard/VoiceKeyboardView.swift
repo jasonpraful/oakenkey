@@ -47,7 +47,7 @@ struct VoiceKeyboardView: View {
 
     let onSwitchToNativeKeyboard: () -> Void
     let onDismissKeyboard: () -> Void
-    let onBackspace: () -> Void
+    let onDelete: (DeletionUnit) -> Void
     let onInsertText: (String) -> Void
     let onReturn: () -> Void
     let onPasteText: (String) -> Void
@@ -155,12 +155,12 @@ struct VoiceKeyboardView: View {
                 query: $emojiQuery,
                 isSearching: $isSearchingEmoji,
                 onInsertText: type,
-                onBackspace: backspace
+                onDelete: delete
             )
         } else {
             VStack(spacing: 8) {
                 typingStrip
-                TypingKeysView(page: $page, onInsertText: type, onBackspace: backspace)
+                TypingKeysView(page: $page, onInsertText: type, onDelete: delete)
             }
         }
     }
@@ -375,10 +375,10 @@ struct VoiceKeyboardView: View {
         onInsertText(text)
     }
 
-    private func backspace() {
+    private func delete(_ unit: DeletionUnit) {
         rollover.commitPendingTap()
         canUndo = false
-        onBackspace()
+        onDelete(unit)
     }
 
     // MARK: - Paste

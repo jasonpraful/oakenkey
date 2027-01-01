@@ -17,7 +17,7 @@ enum KeyboardMetrics {
 struct TypingKeysView: View {
     @Binding var page: KeyPage
     let onInsertText: (String) -> Void
-    let onBackspace: () -> Void
+    let onDelete: (DeletionUnit) -> Void
 
     @State private var shift: ShiftState = .off
 
@@ -79,11 +79,7 @@ struct TypingKeysView: View {
             .buttonStyle(KeyButtonStyle(kind: .function, width: 46))
             .accessibilityLabel(shift == .locked ? "Caps lock on" : shift == .on ? "Shift on" : "Shift")
         case "delete":
-            Button(action: onBackspace) {
-                Image(systemName: "delete.left")
-            }
-            .buttonStyle(KeyButtonStyle(kind: .function, width: 46))
-            .accessibilityLabel("Delete")
+            DeleteKey(onDelete: onDelete)
         case "#+=":
             Button("#+=") { page = .symbols }
                 .buttonStyle(KeyButtonStyle(kind: .function, width: 46))
@@ -114,6 +110,19 @@ struct KeyButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .modifier(KeyFace(kind: kind, width: width, height: height, isPressed: configuration.isPressed))
+    }
+}
+
+/// How a key looks, for keys that handle their own touches as well.
+struct KeyFace: ViewModifier {
+    let kind: KeyButtonStyle.Kind
+    let width: CGFloat?
+    let height: CGFloat
+    let isPressed: Bool
+
+    func body(content: Content) -> some View {
+        content
             .font(.system(size: kind == .character ? 22 : 16, weight: kind == .character ? .regular : .medium))
             .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
             .lineLimit(1)
@@ -124,7 +133,7 @@ struct KeyButtonStyle: ButtonStyle {
                     .fill(Color(uiColor: kind == .function ? KeyboardChrome.keyFillEmphasized : KeyboardChrome.keyFill))
                     .shadow(color: kind == .function ? .clear : Color(uiColor: KeyboardChrome.keyShadow), radius: 0, y: 1)
             )
-            .opacity(configuration.isPressed ? 0.65 : 1)
+            .opacity(isPressed ? 0.65 : 1)
             // Half the gap belongs to each neighbour, so a near miss still types.
             .contentShape(Rectangle().inset(by: -3))
     }

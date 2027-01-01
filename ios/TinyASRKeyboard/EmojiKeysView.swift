@@ -6,7 +6,7 @@ struct EmojiKeysView: View {
     @Binding var query: String
     @Binding var isSearching: Bool
     let onInsertText: (String) -> Void
-    let onBackspace: () -> Void
+    let onDelete: (DeletionUnit) -> Void
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 8)
 
@@ -44,21 +44,19 @@ struct EmojiKeysView: View {
                     // The short list leaves the third row free, so delete sits
                     // exactly where it does on the letters.
                     emojiGrid
-                        .overlay(alignment: .bottomTrailing) { deleteKey(height: KeyboardMetrics.keyHeight) }
+                        .overlay(alignment: .bottomTrailing) { DeleteKey(onDelete: delete) }
                 }
             }
             .frame(height: KeyboardMetrics.contentHeight)
         }
     }
 
-    private func deleteKey(height: CGFloat) -> some View {
-        Button {
-            if isSearching, !query.isEmpty { query.removeLast() } else { onBackspace() }
-        } label: {
-            Image(systemName: "delete.left")
+    private func delete(_ unit: DeletionUnit) {
+        if isSearching, !query.isEmpty {
+            query.removeLast(unit.count(before: query))
+        } else {
+            onDelete(unit)
         }
-        .buttonStyle(KeyButtonStyle(kind: .function, width: 46, height: height))
-        .accessibilityLabel("Delete")
     }
 
     private var emojiGrid: some View {
@@ -103,7 +101,7 @@ struct EmojiKeysView: View {
                         Button(key) { query.append(key) }
                             .buttonStyle(KeyButtonStyle(height: 34))
                     }
-                    if row == "zxcvbnm" { deleteKey(height: 34) }
+                    if row == "zxcvbnm" { DeleteKey(height: 34, onDelete: delete) }
                 }
                 .padding(.horizontal, row == "asdfghjkl" ? 19 : 0)
             }

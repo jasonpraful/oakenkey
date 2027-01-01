@@ -18,6 +18,7 @@ struct HomeView: View {
 
     @EnvironmentObject private var store: ModelStore
     @ObservedObject private var history = ClipboardHistory.shared
+    @ObservedObject private var dictionary = PersonalDictionary.shared
     @StateObject private var engine = TinyASRWebEngine(store: .shared)
     @State private var micGranted: Bool = false
     @State private var scratchpadText: String = ""
@@ -103,10 +104,15 @@ struct HomeView: View {
                     Toggle("Also Copy to Clipboard", isOn: $store.autoCopyToClipboard)
                     Toggle("Clean Up Transcript", isOn: $store.cleanupTranscripts)
                     Toggle("Format Spoken Lists", isOn: $store.formatLists)
+                    NavigationLink {
+                        DictionaryView()
+                    } label: {
+                        LabeledContent("Dictionary", value: dictionary.entries.isEmpty ? "Add words" : "\(dictionary.entries.count)")
+                    }
                 } header: {
                     Text("Dictation")
                 } footer: {
-                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji. Saying “one, buy milk, two, call the bank” makes a numbered list.")
+                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji. Saying “one, buy milk, two, call the bank” makes a numbered list. Dictionary teaches Oakenkey names and words it gets wrong. Your text replacements from iOS Settings work too.")
                 }
 
                 Section {
@@ -215,8 +221,8 @@ struct HomeView: View {
                             history: history,
                             onSwitchToNativeKeyboard: { showKeyboardPreview = false },
                             onDismissKeyboard: { showKeyboardPreview = false },
-                            onBackspace: {
-                                if !scratchpadText.isEmpty { scratchpadText.removeLast() }
+                            onDelete: { unit in
+                                if !scratchpadText.isEmpty { scratchpadText.removeLast(unit.count(before: scratchpadText)) }
                             },
                             onInsertText: { scratchpadText += $0 },
                             onReturn: { scratchpadText += "\n" },

@@ -22,6 +22,8 @@ Oakenkey types letters, numbers, and punctuation, and it can turn speech into te
 - On iOS, hold the oak key to talk and let go to finish, or tap it for a space. Slide up while holding to keep listening hands-free
 - On Android, hold or tap the mic to dictate
 - Say a name plus emoji, such as “smiley emoji”, to insert that emoji
+- On iOS, add names and words it gets wrong to a dictionary, and close-sounding mistakes are corrected
+- On iOS, your text replacements from Settings work for typing and dictation
 - Optionally clean up a transcript on the device after dictation
 - Insert the transcript into the current text field
 - Say "one, buy milk, two, call the bank" to get a numbered list

@@ -35,6 +35,9 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     var onFinalizedText: ((String) -> Void)?
     var onLiveText: ((String) -> Void)?
 
+    /// Only a keyboard can read these from iOS, so it hands them over.
+    var textReplacements = TextReplacements()
+
     private var webView: WKWebView?
     private var isPageLoaded = false
     private var isEngineReady = false
@@ -130,6 +133,8 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             "autoDetect": store.autoDetectEnabled && store.selectedLanguage == "auto" && store.downloadedLanguageCodes.count > 1,
             "downloadedMap": downloadedMap,
             "context": String(context.suffix(400)),
+            // The recognizer pairs up neighbouring words. The bar keeps entries apart.
+            "vocabulary": PersonalDictionary.shared.entries.map(\.word).joined(separator: " | "),
             "session": session,
         ]
         #if DEBUG
@@ -239,7 +244,15 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     private func processDictation(_ text: String) -> String {
         // Lists are only formed from the finished transcript. Live text arrives in
         // fragments, so markers would appear and vanish while the user speaks.
-        DictationPostProcessor.apply(text, cleanup: store.cleanupTranscripts)
+        DictationPostProcessor.apply(text, cleanup: store.cleanupTranscripts, personalize: personalize)
+    }
+
+    private func personalize(_ text: String) -> String {
+        let language = (detectedLanguage ?? store.resolvedPackAndLanguage()?.lang)?.split(separator: "-").first.map(String.init)
+        let own = PersonalVocabulary.apply(text, entries: PersonalDictionary.shared.entries) {
+            PersonalVocabulary.systemKnows($0, language: language)
+        }
+        return textReplacements.apply(to: own)
     }
 
     private func liveDisplayText() -> String {
@@ -546,7 +559,9 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
                 words: SpokenPunctuation.words(from: body["words"]),
                 eouProbability: SpokenPunctuation.eouProbability(from: body["eou"]),
                 cleanup: store.cleanupTranscripts,
-                formatLists: store.formatLists
+                formatLists: store.formatLists,
+                // The text so far already has these. Doing it twice could expand them again.
+                personalize: raw.isEmpty ? { $0 } : personalize
             )
             let live = liveDisplayText()
             let finalText = Self.preservedTranscript(final: processed, live: live.isEmpty ? sessionText : live)
@@ -860,10 +875,14 @@ extension TinyASRWebEngine {
     function applyContext() {
       if (!sessionPtr || !ex.tinyasr_session_set_context || !activeConfig) return;
       const ctx = (activeConfig.context || "").trim();
-      if (!ctx) return;
-      const t = allocCStr(ctx);
-      ex.tinyasr_session_set_context(sessionPtr, t[0], 0, 0, 0);
-      freeBuf(t);
+      const words = (activeConfig.vocabulary || "").trim();
+      if (!ctx && !words) return;
+      // The first slot counts most, so the user's own words go before nearby text.
+      const first = allocCStr(words || ctx);
+      const second = words && ctx ? allocCStr(ctx) : null;
+      ex.tinyasr_session_set_context(sessionPtr, first[0], second ? second[0] : 0, 0, 0);
+      freeBuf(first);
+      if (second) freeBuf(second);
     }
 
     function openSession(lang) {

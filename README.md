@@ -11,21 +11,22 @@
 Oakenkey types letters, numbers, and punctuation, and it can turn speech into text on the device. Dictation is free and unlimited. There is no subscription, no account, and no paid dictation tier. Speech recognition uses Apache-2.0 TinyASR models. Core runtime files ship with the app. Language packs are free downloads from Hugging Face after you confirm the size, and they stay on the device.
 
 <p align="center">
-  <img src="docs/screenshots/iphone-17-live-transcript.png" width="220" alt="Oakenkey listening while dictating">
-  <img src="docs/screenshots/iphone-17-keyboard.png" width="220" alt="Oakenkey typing keyboard">
-  <img src="docs/screenshots/iphone-17-home.png" width="220" alt="Oakenkey home screen">
+  <img src="docs/screenshots/iphone-dictation.png" width="220" alt="Dictating a message while holding the oak key">
+  <img src="docs/screenshots/iphone-keyboard.png" width="220" alt="Oakenkey typing keyboard with its oak space key">
+  <img src="docs/screenshots/iphone-clipboard.png" width="220" alt="Clipboard history in the keyboard">
 </p>
 
 ## Features
 
 - On iOS, type with a QWERTY keyboard, numbers, symbols, and emoji search
-- Hold or tap the mic to dictate
+- On iOS, hold the oak key to talk and let go to finish, or tap it for a space. Slide up while holding to keep listening hands-free
+- On Android, hold or tap the mic to dictate
 - Say a name plus emoji, such as “smiley emoji”, to insert that emoji
 - Optionally clean up a transcript on the device after dictation
 - Insert the transcript into the current text field
 - Say "one, buy milk, two, call the bank" to get a numbered list
 - Tap Paste for your latest dictation or copied text, or touch and hold it for the history
-- Switch back to the system keyboard, or hide the keyboard
+- Switch back to the system keyboard at any time
 - Download only the language packs you need
 
 On iOS, typing works without Allow Full Access and without a network connection. Dictation needs Allow Full Access, Microphone permission, and a downloaded language pack. The Android keyboard currently focuses on dictation and the mic, copy, hide, and switch controls.

@@ -3,23 +3,23 @@ import SwiftUI
 enum OakBlockMetrics {
     static let height: CGFloat = 62
     /// The front of the block, seen below its face when the key is up.
-    static let wall: CGFloat = 6
+    static let wall: CGFloat = 5.5
     static let radius: CGFloat = 11
 
     /// Locked on, like a push switch that stays part way down.
-    static let latched: CGFloat = 2.8
-    static let pressed: CGFloat = 4.4
+    static let latched: CGFloat = 2
+    static let pressed: CGFloat = 3.4
     /// Held to talk: the last bit of travel.
-    static let seated: CGFloat = 5.2
+    static let seated: CGFloat = 4.2
     /// How much lower the pressed end sits than the middle.
-    static let tilt: CGFloat = 0.7
+    static let tilt: CGFloat = 0.5
 }
 
-/// A block of oak in a slot cut into the keyboard, lit from above.
+/// A block of oak set into the keyboard, lit from above.
 ///
-/// The slot never moves. The block slides down into it, so its front disappears
-/// behind the slot's lower lip, a dark gap opens above it, and the slot's upper
-/// lip throws a shadow across its face.
+/// The block slides down behind a fixed lower edge, so its front disappears and
+/// its shadow closes up. Nothing is drawn in the gap it leaves above: a slot or a
+/// shade there reads as a dirty stripe on the panel and not as depth.
 struct OakBlock<Face: View>: View {
     let depth: CGFloat
     /// -1 when pressed at the left end, 1 at the right.
@@ -29,33 +29,18 @@ struct OakBlock<Face: View>: View {
     private typealias Metrics = OakBlockMetrics
 
     var body: some View {
-        let slot = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
-        let shade = Color(uiColor: OakPalette.shade)
+        let shape = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
         let sunk = min(max(depth / Metrics.seated, 0), 1)
-        ZStack(alignment: .top) {
-            // The lower lip of the slot catches light once the block is below it.
-            slot.fill(Color(uiColor: OakPalette.lip))
-                .offset(y: 0.8)
-                .opacity(sunk)
-            slot.fill(Color(uiColor: OakPalette.slot))
-                .shadow(color: .black.opacity(0.30 * (1 - sunk)), radius: 1, y: 1)
+        ZStack(alignment: .bottom) {
+            // Starts below the sunken block's top, so no shadow shows above it.
+            shape.fill(Color(uiColor: OakPalette.wallFoot))
+                .frame(height: Metrics.height - Metrics.wall - 2)
+                .shadow(color: .black.opacity(0.30 - 0.12 * sunk), radius: 1 - 0.4 * sunk, y: 1 - 0.6 * sunk)
                 .shadow(color: .black.opacity(0.20 * (1 - sunk)), radius: 3, y: 2.5)
 
-            block(slot, sunk: sunk)
+            block(shape, sunk: sunk)
                 .modifier(Sink(depth: depth, tilt: tilt * Metrics.tilt))
-                .clipShape(SlotOpening(radius: Metrics.radius))
-
-            LinearGradient(
-                stops: [
-                    .init(color: shade.opacity(0.55), location: 0),
-                    .init(color: shade.opacity(0.30), location: 0.09),
-                    .init(color: shade.opacity(0), location: 0.26),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            .clipShape(slot)
-            .opacity(sunk)
-            .allowsHitTesting(false)
+                .clipShape(FixedLowerEdge(radius: Metrics.radius))
         }
         .frame(height: Metrics.height)
     }
@@ -73,7 +58,7 @@ struct OakBlock<Face: View>: View {
             face
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background { OakSurface() }
-                .overlay { Color(uiColor: OakPalette.shade).opacity(0.07 * sunk).allowsHitTesting(false) }
+                .overlay { Color(uiColor: OakPalette.shade).opacity(0.09 * sunk).allowsHitTesting(false) }
                 .clipShape(shape)
                 .overlay { edges(shape, sunk: sunk).allowsHitTesting(false) }
                 .frame(height: Metrics.height - Metrics.wall)
@@ -96,8 +81,8 @@ struct OakBlock<Face: View>: View {
                     stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.3)],
                     startPoint: .top, endPoint: .bottom
                 ))
-                // The slot's upper lip blocks the light once the block is down.
-                .opacity(1 - 0.75 * sunk)
+                // Less light reaches the edge once the block is down.
+                .opacity(1 - 0.5 * sunk)
             shape.strokeBorder(LinearGradient(
                 stops: [
                     .init(color: .white.opacity(0.55), location: 0),
@@ -132,8 +117,8 @@ private struct Sink: GeometryEffect {
     }
 }
 
-/// Open at the top, so the block can spring a little above the slot.
-private struct SlotOpening: Shape {
+/// Open at the top, so the block can spring a little above its resting place.
+private struct FixedLowerEdge: Shape {
     let radius: CGFloat
 
     func path(in rect: CGRect) -> Path {
@@ -255,10 +240,6 @@ enum OakPalette {
     static let face = dynamic(light: (0.835, 0.639, 0.380), dark: (0.796, 0.588, 0.322))
     static let wall = dynamic(light: (0.655, 0.455, 0.212), dark: (0.545, 0.365, 0.153))
     static let wallFoot = dynamic(light: (0.455, 0.290, 0.106), dark: (0.345, 0.212, 0.071))
-    /// Inside the slot, where no light reaches.
-    static let slot = dynamic(light: (0.470, 0.474, 0.502), dark: (0.035, 0.035, 0.035))
-    /// The plate's edge below the slot, where it faces the light.
-    static let lip = dynamic(light: (0.965, 0.967, 0.980), dark: (0.230, 0.230, 0.230))
     /// Shadow on wood is deep brown. Black would turn it grey.
     static let shade = UIColor(red: 0.180, green: 0.090, blue: 0.015, alpha: 1)
     static let grain = UIColor(red: 0.435, green: 0.271, blue: 0.078, alpha: 0.6)

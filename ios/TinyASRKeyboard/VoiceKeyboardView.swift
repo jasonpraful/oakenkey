@@ -391,13 +391,17 @@ struct VoiceKeyboardView: View {
         if let text = history.textToPaste() {
             paste(text)
         } else {
-            notice = "Nothing to paste yet"
+            notice = history.isLocked ? "Unlock your iPhone to paste" : "Nothing to paste yet"
         }
         refreshPastePreview()
     }
 
     private func openHistory() {
         haptics.play(.engage)
+        guard !history.isLocked else {
+            notice = "Unlock your iPhone to see history"
+            return
+        }
         history.reload()
         showHistory = true
         // Reading a new copy can make iOS ask for permission, which blocks this

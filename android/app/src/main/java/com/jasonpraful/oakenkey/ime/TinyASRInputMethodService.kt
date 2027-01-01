@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.PersistableBundle
+import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -36,6 +38,7 @@ class TinyASRInputMethodService : InputMethodService() {
     private var isFinalizing = false
     private var pressDownTime = 0L
     private var lastInserted = ""
+    private var lastInsertedIsPrivate = false
     private var statusView: TextView? = null
     private var micBtn: Button? = null
     private var voicePanel: View? = null
@@ -122,7 +125,7 @@ class TinyASRInputMethodService : InputMethodService() {
             isAllCaps = false
             setOnClickListener {
                 if (lastInserted.isNotEmpty()) {
-                    copyToClipboard(lastInserted)
+                    copyToClipboard(lastInserted, sensitive = lastInsertedIsPrivate)
                     statusView.text = "Copied to clipboard"
                 }
             }
@@ -279,7 +282,11 @@ class TinyASRInputMethodService : InputMethodService() {
         val clip = getSystemService<ClipboardManager>()?.primaryClip ?: return
         // Password managers mark what they copy as sensitive. Never keep that.
         val sensitive = clip.description.extras?.getBoolean(SENSITIVE_CLIP) ?: false
-        if (!sensitive) primaryClipText()?.let { store.clipboardHistory.record(it, fromDictation = false) }
+        if (sensitive) {
+            store.clipboardHistory.supersede()
+        } else {
+            primaryClipText()?.let { store.clipboardHistory.record(it, fromDictation = false) }
+        }
     }
 
     private fun startDictation() {
@@ -333,8 +340,24 @@ class TinyASRInputMethodService : InputMethodService() {
         val inserted = prefix + text
         connection.commitText(inserted, 1)
         lastInserted = inserted
+        lastInsertedIsPrivate = isPrivateField(currentInputEditorInfo)
+        if (lastInsertedIsPrivate) return
         store.clipboardHistory.record(text, fromDictation = true)
         if (store.autoCopyToClipboard) copyToClipboard(text)
+    }
+
+    /** Password fields, and fields such as private browsing that ask keyboards not to learn. */
+    private fun isPrivateField(info: EditorInfo?): Boolean {
+        info ?: return false
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        return when (info.inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     private fun switchBackToNativeKeyboard() {
@@ -348,14 +371,17 @@ class TinyASRInputMethodService : InputMethodService() {
         }
     }
 
-    private fun copyToClipboard(text: String) {
-        getSystemService<ClipboardManager>()?.setPrimaryClip(
-            ClipData.newPlainText("Oakenkey Transcript", text)
-        )
+    private fun copyToClipboard(text: String, sensitive: Boolean = false) {
+        val clip = ClipData.newPlainText("Oakenkey Transcript", text)
+        if (sensitive) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE_CLIP, true) }
+        }
+        getSystemService<ClipboardManager>()?.setPrimaryClip(clip)
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        store.clipboardHistory.removeExpired()
         if (getSystemService<KeyguardManager>()?.isKeyguardLocked == true) showVoicePanel()
     }
 

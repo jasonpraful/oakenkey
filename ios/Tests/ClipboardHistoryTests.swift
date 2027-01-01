@@ -7,6 +7,7 @@ final class ClipboardHistoryTests: XCTestCase {
     private var defaults: UserDefaults!
     private var pasteboard: UIPasteboard!
     private var clock = Date(timeIntervalSince1970: 1_000_000)
+    private var locked = false
     private let suite = "ClipboardHistoryTests"
 
     override func setUp() async throws {
@@ -23,7 +24,7 @@ final class ClipboardHistoryTests: XCTestCase {
     }
 
     private func makeHistory() -> ClipboardHistory {
-        ClipboardHistory(directory: directory, defaults: defaults, pasteboard: pasteboard, now: { self.clock })
+        ClipboardHistory(directory: directory, defaults: defaults, pasteboard: pasteboard, now: { self.clock }, isLocked: { self.locked })
     }
 
     func testPasteUsesDictationUntilSomethingNewerIsCopied() {
@@ -100,6 +101,38 @@ final class ClipboardHistoryTests: XCTestCase {
         keyboard.reload()
         keyboard.recordDictation("not kept", alsoCopy: false)
         XCTAssertTrue(keyboard.items.isEmpty)
+    }
+
+    func testLockedPhoneShowsNothingAndKeepsTheFile() {
+        let history = makeHistory()
+        history.recordDictation("private", alsoCopy: false)
+        locked = true
+        pasteboard.string = "copied"
+        XCTAssertNil(history.textToPaste())
+        XCTAssertEqual(history.pastePreview, .nothing)
+        history.reload()
+        XCTAssertTrue(history.items.isEmpty)
+        history.recordDictation("said while locked", alsoCopy: false)
+        locked = false
+        history.reload()
+        XCTAssertEqual(history.items.map(\.text), ["private"])
+    }
+
+    func testConcealedCopyPastesButIsNotKept() {
+        let history = makeHistory()
+        history.recordDictation("dictated", alsoCopy: false)
+        pasteboard.items = [["public.utf8-plain-text": "hunter2", "org.nspasteboard.ConcealedType": ""]]
+        history.importNewCopy()
+        XCTAssertEqual(history.textToPaste(), "hunter2")
+        XCTAssertEqual(history.items.map(\.text), ["dictated"])
+    }
+
+    func testLatestTextExpiresWithHistoryOff() {
+        let history = makeHistory()
+        history.isEnabled = false
+        history.recordDictation("old", alsoCopy: false)
+        clock += ClipboardHistory.lifetime + 1
+        XCTAssertNil(history.textToPaste())
     }
 
     func testClearedTextIsNotPasted() {

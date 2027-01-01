@@ -25,7 +25,12 @@ final class ClipboardHistory: ObservableObject {
     static let shared = ClipboardHistory(
         directory: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ModelStore.appGroupID),
         defaults: UserDefaults(suiteName: ModelStore.appGroupID) ?? .standard,
-        pasteboard: .general
+        pasteboard: .general,
+        isLocked: {
+            deviceIsLocked(
+                FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ModelStore.appGroupID)
+            )
+        }
     )
 
     @Published private(set) var items: [Item] = []
@@ -45,11 +50,17 @@ final class ClipboardHistory: ObservableObject {
     private let defaults: UserDefaults
     private let pasteboard: UIPasteboard
     private let now: () -> Date
+    private let checkLocked: () -> Bool
     /// What Paste inserts when nothing newer was copied. Kept apart from `items`
     /// so Paste still works with history turned off.
-    private var latestText: String?
+    private var latestText: String? { didSet { latestDate = now() } }
+    private var latestDate = Date.distantPast
 
-    init(directory: URL?, defaults: UserDefaults, pasteboard: UIPasteboard, now: @escaping () -> Date = Date.init) {
+    init(
+        directory: URL?, defaults: UserDefaults, pasteboard: UIPasteboard,
+        now: @escaping () -> Date = Date.init, isLocked: @escaping () -> Bool = { false }
+    ) {
+        self.checkLocked = isLocked
         self.fileURL = directory?.appendingPathComponent("clipboard-history.json")
         self.defaults = defaults
         self.pasteboard = pasteboard
@@ -63,6 +74,13 @@ final class ClipboardHistory: ObservableObject {
     func reload() {
         let enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
         if enabled != isEnabled { isEnabled = enabled }
+        guard !isLocked else {
+            // Forget it in memory only. The file is unreadable now, not empty.
+            items = []
+            latestText = nil
+            return
+        }
+        if latestText != nil, now().timeIntervalSince(latestDate) > Self.lifetime { latestText = nil }
         let stored = load()
         items = pruned(stored)
         if items != stored { save() }
@@ -73,6 +91,22 @@ final class ClipboardHistory: ObservableObject {
         }
     }
 
+    // MARK: - Lock screen
+
+    /// A keyboard can be asked for over the lock screen, such as in a notification
+    /// reply. Nothing kept here may be shown or pasted there.
+    var isLocked: Bool { checkLocked() }
+
+    /// Extensions have no API for this, so try to read a file iOS seals while locked.
+    private static func deviceIsLocked(_ directory: URL?) -> Bool {
+        guard let library = directory?.appendingPathComponent("Library") else { return false }
+        let probe = library.appendingPathComponent("lock-probe")
+        if (try? Data(contentsOf: probe)) != nil { return false }
+        if FileManager.default.fileExists(atPath: probe.path) { return true }
+        try? FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        return (try? Data([1]).write(to: probe, options: .completeFileProtection)) == nil
+    }
+
     // MARK: - Recording
 
     func recordDictation(_ text: String, alsoCopy: Bool) {
@@ -80,6 +114,7 @@ final class ClipboardHistory: ObservableObject {
         guard !trimmed.isEmpty else { return }
         if alsoCopy { pasteboard.string = text }
         markPasteboardSeen()
+        guard !isLocked else { return }
         latestText = text
         add(text, source: .dictation)
     }
@@ -93,7 +128,9 @@ final class ClipboardHistory: ObservableObject {
 
     /// Whichever is newer: the last dictation, or text copied since then.
     func textToPaste() -> String? {
+        guard !isLocked else { return nil }
         reload()
+        if hasNewCopy, isConcealed { return pasteboard.string }
         importNewCopy()
         if let latestText { return latestText }
         if let newest = items.max(by: { $0.date < $1.date }) { return newest.text }
@@ -110,7 +147,7 @@ final class ClipboardHistory: ObservableObject {
 
     /// What `textToPaste()` would insert, without reading the clipboard.
     var pastePreview: PastePreview {
-        let hasNewCopy = defaults.object(forKey: Keys.seenChange) as? Int != pasteboard.changeCount
+        guard !isLocked else { return .nothing }
         if hasNewCopy, pasteboard.hasStrings { return .copied }
         if let text = latestText ?? items.max(by: { $0.date < $1.date })?.text {
             // One line is shown, so a long copy need not be laid out in full.
@@ -119,9 +156,21 @@ final class ClipboardHistory: ObservableObject {
         return pasteboard.hasStrings ? .copied : .nothing
     }
 
+    private var hasNewCopy: Bool {
+        defaults.object(forKey: Keys.seenChange) as? Int != pasteboard.changeCount
+    }
+
+    /// Password managers that follow nspasteboard.org mark what must not be kept.
+    private var isConcealed: Bool {
+        pasteboard.contains(pasteboardTypes: [
+            "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
+        ])
+    }
+
     /// Adds text copied elsewhere since the last look.
     func importNewCopy() {
-        guard defaults.object(forKey: Keys.seenChange) as? Int != pasteboard.changeCount else { return }
+        // A concealed copy stays unseen, so Paste still offers it without keeping it.
+        guard hasNewCopy, !isLocked, !isConcealed else { return }
         guard pasteboard.hasStrings else {
             // An image or file was copied. There is no text to offer from it.
             markPasteboardSeen()
@@ -174,6 +223,8 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func update(_ change: (inout [Item]) -> Void) {
+        // Saving now would replace a history that cannot be read.
+        guard !isLocked else { return }
         var current = load()
         change(&current)
         items = pruned(current)
@@ -202,7 +253,7 @@ final class ClipboardHistory: ObservableObject {
             return
         }
         guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? data.write(to: fileURL, options: [.atomic, .completeFileProtection])
         // Copied text can be private. Keep it out of iCloud and computer backups.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true

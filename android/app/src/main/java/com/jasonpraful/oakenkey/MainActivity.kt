@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = ModelStore(this)
+        store.clipboardHistory.removeExpired()
         setContent {
             val dark = isSystemInDarkTheme()
             val scheme = when {

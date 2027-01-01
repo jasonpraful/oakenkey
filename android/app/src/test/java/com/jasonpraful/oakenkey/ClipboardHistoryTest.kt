@@ -49,4 +49,23 @@ class ClipboardHistoryTest {
         history().clear() // from the app's own instance
         assertNull(history.textToPaste())
     }
+
+    @Test fun sensitiveCopyIsNotReplacedByOlderText() {
+        val history = history()
+        history.record("dictated", fromDictation = true)
+        history.supersede()
+        assertNull(history.textToPaste()) // the keyboard reads the clipboard instead
+        assertEquals(listOf("dictated"), history.items.map { it.text })
+        history.record("newer", fromDictation = true)
+        assertEquals("newer", history.textToPaste())
+    }
+
+    @Test fun expiredTextIsDeletedFromDiskAndNotPasted() {
+        val history = history()
+        history.record("old", fromDictation = true)
+        clock += ClipboardHistory.LIFETIME_MS + 1
+        assertNull(history.textToPaste())
+        history.removeExpired()
+        assertFalse(file.exists())
+    }
 }

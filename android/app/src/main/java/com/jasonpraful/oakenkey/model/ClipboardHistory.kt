@@ -26,13 +26,30 @@ class ClipboardHistory(
     val items: List<Item>
         get() = load().sortedWith(compareByDescending<Item> { it.pinned }.thenByDescending { it.date })
 
-    fun textToPaste(): String? = latest ?: load().maxByOrNull { it.date }?.text
+    fun textToPaste(): String? {
+        if (superseded) return null
+        return latest?.takeIf { now() - latestAt < LIFETIME_MS } ?: load().maxByOrNull { it.date }?.text
+    }
+
+    /** Something newer was copied that must not be kept, so Paste has to read the clipboard. */
+    fun supersede() {
+        latest = null
+        superseded = true
+    }
+
+    /** Deletes what has expired. */
+    fun removeExpired() {
+        if (now() - latestAt >= LIFETIME_MS) latest = null
+        load()
+    }
 
     fun record(text: String, fromDictation: Boolean) {
         if (text.isBlank()) return
         // Our own "Also Copy to Clipboard" comes back as a copy. Keep it a dictation.
         if (!fromDictation && text == latest) return
         latest = text
+        latestAt = now()
+        superseded = false
         if (!isEnabled() || text.length > MAX_CHARACTERS) return
         val existing = load()
         val pinned = existing.any { it.text == text && it.pinned }
@@ -52,8 +69,12 @@ class ClipboardHistory(
         file.delete()
     }
 
-    private fun load(): List<Item> =
-        runCatching { prune(Json.decodeFromString(serializer, file.readText())) }.getOrDefault(emptyList())
+    private fun load(): List<Item> {
+        val stored = runCatching { Json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
+        val kept = prune(stored)
+        if (kept.size != stored.size) save(kept)
+        return kept
+    }
 
     private fun save(items: List<Item>) {
         val kept = prune(items)
@@ -75,6 +96,12 @@ class ClipboardHistory(
          */
         @Volatile
         private var latest: String? = null
+
+        @Volatile
+        private var latestAt = 0L
+
+        @Volatile
+        private var superseded = false
 
         private const val MAX_CHARACTERS = 20_000
         private val serializer = ListSerializer(Item.serializer())

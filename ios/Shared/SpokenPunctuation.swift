@@ -108,6 +108,7 @@ enum SpokenPunctuation {
         }
 
         result = formatEmails(result)
+        result = EmojiCatalog.replaceSpokenCommands(in: result)
         result = tidy(result)
         return closeUnmatchedQuotes(result)
     }
@@ -124,9 +125,7 @@ enum SpokenPunctuation {
     ) -> String {
         let escaped = NSRegularExpression.escapedPattern(for: pattern)
         let suffix = trailingOnly ? "\\s*$" : "(?![\\p{L}\\p{N}])"
-        guard let regex = try? NSRegularExpression(
-            pattern: "(?i)(?<![\\p{L}\\p{N}])\(escaped)\(suffix)"
-        ) else { return text }
+        guard let regex = CachedRegex.make("(?i)(?<![\\p{L}\\p{N}])\(escaped)\(suffix)") else { return text }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         return regex.stringByReplacingMatches(in: text, range: range, withTemplate: NSRegularExpression.escapedTemplate(for: replacement))
     }
@@ -140,7 +139,7 @@ enum SpokenPunctuation {
             ("(?i)(?<=[,:]\\s)quotes?(?![\\p{L}\\p{N}])", "\u{201C}"),
         ]
         for (pattern, template) in pairs {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            guard let regex = CachedRegex.make(pattern) else { continue }
             let range = NSRange(result.startIndex..<result.endIndex, in: result)
             result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: template)
         }
@@ -151,18 +150,16 @@ enum SpokenPunctuation {
         var result = text
         let allowBareAt = mentionsEmail(text) || text.range(of: #"\bdot\b"#, options: [.regularExpression, .caseInsensitive]) != nil
         guard allowBareAt else { return result }
-        let dotted = try? NSRegularExpression(
-            pattern: "(?i)\\b([a-z0-9._%+-]+)\\s+at\\s+([a-z0-9-]+(?:\\s+dot\\s+|\\.)[a-z0-9.-]+)\\b"
-        )
+        let dotted = CachedRegex.make("(?i)\\b([a-z0-9._%+-]+)\\s+at\\s+([a-z0-9-]+(?:\\s+dot\\s+|\\.)[a-z0-9.-]+)\\b")
         if let dotted {
             let range = NSRange(result.startIndex..<result.endIndex, in: result)
             result = dotted.stringByReplacingMatches(in: result, range: range, withTemplate: "$1@$2")
         }
-        if let dots = try? NSRegularExpression(pattern: "(?i)([a-z0-9-])\\s+dot\\s+([a-z]{2,})") {
+        if let dots = CachedRegex.make("(?i)([a-z0-9-])\\s+dot\\s+([a-z]{2,})") {
             let range = NSRange(result.startIndex..<result.endIndex, in: result)
             result = dots.stringByReplacingMatches(in: result, range: range, withTemplate: "$1.$2")
         }
-        if let email = try? NSRegularExpression(pattern: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}") {
+        if let email = CachedRegex.make("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}") {
             let ns = result as NSString
             let matches = email.matches(in: result, range: NSRange(location: 0, length: ns.length)).reversed()
             for match in matches {
@@ -189,11 +186,16 @@ enum SpokenPunctuation {
             ("\\n{3,}", "\n\n"),
         ]
         for (pattern, template) in pairs {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            guard let regex = CachedRegex.make(pattern) else { continue }
             let range = NSRange(result.startIndex..<result.endIndex, in: result)
             result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: template)
         }
-        return result.trimmingCharacters(in: .whitespaces)
+        result = result.trimmingCharacters(in: .whitespaces)
+        // TinyASR sometimes finishes a completed sentence with an ASCII ellipsis.
+        if result.hasSuffix("..."), result.dropLast(3).last?.isLetter == true {
+            result = String(result.dropLast(3)) + "."
+        }
+        return result
     }
 
     /// If dictation opened a quote and the closer was dropped, finish the quote
@@ -333,5 +335,21 @@ enum SpokenPunctuation {
         if let value = raw as? NSNumber { return value.doubleValue }
         if let value = raw as? String { return Double(value) ?? 0 }
         return 0
+    }
+}
+
+/// Compiling the same punctuation and emoji patterns on every transcript pass
+/// stalls the keyboard. Keep one compiled copy of each pattern.
+enum CachedRegex {
+    private static let lock = NSLock()
+    private static var cache: [String: NSRegularExpression] = [:]
+
+    static func make(_ pattern: String) -> NSRegularExpression? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = cache[pattern] { return cached }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        cache[pattern] = regex
+        return regex
     }
 }

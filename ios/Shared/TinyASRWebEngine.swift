@@ -33,6 +33,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     var onCommittedText: ((String) -> Void)?
     var onReplacedText: ((String) -> Void)?
     var onFinalizedText: ((String) -> Void)?
+    var onLiveText: ((String) -> Void)?
 
     private var webView: WKWebView?
     private var isPageLoaded = false
@@ -40,6 +41,10 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     private let store: ModelStore
     private var pendingStartAfterReady = false
     private var pendingContext: String = ""
+    private var stopGeneration = 0
+    private var debugWavFed = false
+    private var lastLevelAt = Date.distantPast
+    private var levelDecayTask: Task<Void, Never>?
 
     init(store: ModelStore = .shared) {
         self.store = store
@@ -91,7 +96,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
 
         livePartial = ""
         sessionText = ""
-        audioLevel = 0
+        publishLevel(0)
         detectedLanguage = nil
 
         let downloadedMap = Dictionary(
@@ -99,7 +104,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
                 pack.langs.map { ($0, pack.file) }
             }
         )
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "file": resolved.pack.file,
             "packID": resolved.pack.id,
             "lang": resolved.lang,
@@ -107,12 +112,19 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             "downloadedMap": downloadedMap,
             "context": String(context.suffix(400)),
         ]
+        #if DEBUG
+        debugWavFed = false
+        if Self.debugDictationWavURL() != nil {
+            payload["skipMic"] = true
+        }
+        #endif
 
         guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
               let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
 
         activateCaptureSession()
         state = loadedPackID == resolved.pack.id ? .listening : .loadingModel(resolved.pack.name)
+        startLevelDecay()
         engineLog.info("Starting dictation pack=\(resolved.pack.id, privacy: .public) lang=\(resolved.lang, privacy: .public)")
         // tinyasrStart is async. Returning a Promise makes WKWebView raise
         // "JavaScript execution returned a result of an unsupported type".
@@ -123,7 +135,21 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         pendingStartAfterReady = false
         guard state == .listening || isLoadingModel else { return }
         state = .finalizing
+        stopGeneration += 1
+        let generation = stopGeneration
         evaluateJS("void window.tinyasrStop()", label: "tinyasrStop")
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(8))
+            guard self.stopGeneration == generation, self.state == .finalizing else { return }
+            self.publishLevel(0)
+            self.livePartial = ""
+            self.state = .ready
+            self.deactivateCaptureSession()
+            let fallback = self.sessionText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !fallback.isEmpty {
+                self.onFinalizedText?(fallback)
+            }
+        }
     }
 
     private func evaluateJS(_ script: String, label: String, reportFailure: Bool = false) {
@@ -156,6 +182,31 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         return false
     }
 
+    private func processDictation(_ text: String) -> String {
+        DictationPostProcessor.apply(text, cleanup: store.cleanupTranscripts)
+    }
+
+    private func liveDisplayText() -> String {
+        [sessionText, livePartial]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: sessionText.hasSuffix("\n") || livePartial.hasPrefix("\n") ? "" : " ")
+    }
+
+    /// The finish pass sometimes returns only the last phrase. Keep the longer
+    /// live transcript when the final string is just a trailing fragment.
+    static func preservedTranscript(final: String, live: String) -> String {
+        let finished = final.trimmingCharacters(in: .whitespacesAndNewlines)
+        let heard = live.trimmingCharacters(in: .whitespacesAndNewlines)
+        if finished.isEmpty { return heard }
+        if heard.isEmpty { return finished }
+        if heard.count > finished.count + 8,
+           heard.localizedCaseInsensitiveContains(finished) || finished.count * 2 < heard.count {
+            return heard
+        }
+        return finished
+    }
+
     private func activateCaptureSession() {
         let session = AVAudioSession.sharedInstance()
         do {
@@ -170,6 +221,124 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             engineLog.error("Capture session failed: \(error.localizedDescription, privacy: .public)")
         }
     }
+
+    private func feedDebugWavIfNeeded() {
+        #if DEBUG
+        guard !debugWavFed, let url = Self.debugDictationWavURL() else { return }
+        debugWavFed = true
+        guard let samples = Self.pcm16kMono(from: url), !samples.isEmpty else {
+            engineLog.error("Debug wav could not be read")
+            return
+        }
+        engineLog.info("Feeding debug wav samples=\(samples.count, privacy: .public)")
+        Task { @MainActor in
+            let chunk = 1600
+            var offset = 0
+            while offset < samples.count, self.state == .listening {
+                let end = min(offset + chunk, samples.count)
+                let slice = Array(samples[offset..<end])
+                let data = slice.withUnsafeBufferPointer { Data(buffer: $0) }
+                let b64 = data.base64EncodedString()
+                engineLog.info("feed chunk \(offset / chunk, privacy: .public)")
+                self.evaluateJS("window.tinyasrPushPcm(\"\(b64)\")", label: "tinyasrPushPcm")
+                self.publishLevel(Self.speechLevel(rms: Self.rms(slice)))
+                offset = end
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+            if self.state == .listening {
+                self.publishLevel(0)
+            }
+        }
+        #endif
+    }
+
+    /// Maps microphone RMS onto 0...1. A loud syllable sits near the top, and
+    /// the square root keeps the quieter gaps between words visible.
+    static func speechLevel(rms: Float) -> Float {
+        let scaled = min(1, max(0, rms / 0.22))
+        return sqrt(scaled)
+    }
+
+    private static func rms(_ samples: [Float]) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        var sum: Float = 0
+        for sample in samples {
+            sum += sample * sample
+        }
+        return sqrt(sum / Float(samples.count))
+    }
+
+    private func publishLevel(_ level: Float) {
+        audioLevel = level
+        lastLevelAt = Date()
+        #if DEBUG
+        engineLog.info("meter \(level, privacy: .public)")
+        #endif
+    }
+
+    /// If capture or the speech thread stops delivering levels, ease the meter
+    /// down so the bars do not freeze at the last loud sample.
+    private func startLevelDecay() {
+        levelDecayTask?.cancel()
+        levelDecayTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                switch self.state {
+                case .listening:
+                    if Date().timeIntervalSince(self.lastLevelAt) > 0.18, self.audioLevel > 0.02 {
+                        self.audioLevel *= 0.72
+                        #if DEBUG
+                        engineLog.info("decay \(self.audioLevel, privacy: .public)")
+                        #endif
+                    }
+                case .booting, .loadingModel:
+                    continue
+                case .ready, .finalizing, .error:
+                    return
+                }
+            }
+        }
+    }
+
+    #if DEBUG
+    private static func debugDictationWavURL() -> URL? {
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ModelStore.appGroupID) else {
+            return nil
+        }
+        let url = group.appendingPathComponent("qa-dictate.wav")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private static func pcm16kMono(from url: URL) -> [Float]? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        let format = file.processingFormat
+        let frameCount = AVAudioFrameCount(file.length)
+        guard frameCount > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else { return nil }
+        do {
+            try file.read(into: buffer)
+        } catch {
+            return nil
+        }
+        guard let channel = buffer.floatChannelData?[0] else { return nil }
+        let input = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+        if abs(format.sampleRate - 16000) < 1 {
+            return input
+        }
+        let ratio = format.sampleRate / 16000
+        let outCount = max(1, Int(Double(input.count) / ratio))
+        var output = [Float](repeating: 0, count: outCount)
+        for i in 0..<outCount {
+            let src = Double(i) * ratio
+            let left = min(input.count - 1, Int(src))
+            let right = min(input.count - 1, left + 1)
+            let frac = Float(src - Double(left))
+            output[i] = input[left] + (input[right] - input[left]) * frac
+        }
+        return output
+    }
+    #endif
 
     private func deactivateCaptureSession() {
         do {
@@ -224,9 +393,9 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             let level = body["level"] as? String ?? "info"
             let message = body["message"] as? String ?? ""
             if level == "error" {
-                engineLog.error("JS: \(message, privacy: .private)")
+                engineLog.error("JS: \(message, privacy: .public)")
             } else {
-                engineLog.info("JS: \(message, privacy: .private)")
+                engineLog.info("JS: \(message, privacy: .public)")
             }
         case "loadAsset":
             if let reqID = body["id"] as? Int,
@@ -247,9 +416,10 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             if state != .finalizing { state = .listening }
         case "listening":
             state = .listening
+            feedDebugWavIfNeeded()
         case "level":
             if let lvl = body["value"] as? Double {
-                audioLevel = Float(lvl)
+                publishLevel(Float(lvl))
             }
         case "language":
             if let lang = body["lang"] as? String, !lang.isEmpty {
@@ -259,9 +429,10 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         case "eou":
             break
         case "partial":
-            livePartial = SpokenPunctuation.apply(body["text"] as? String ?? "")
+            livePartial = processDictation(body["text"] as? String ?? "")
+            onLiveText?(liveDisplayText())
         case "commit":
-            let text = SpokenPunctuation.apply(body["text"] as? String ?? "")
+            let text = processDictation(body["text"] as? String ?? "")
             if !text.isEmpty {
                 livePartial = ""
                 if sessionText.isEmpty {
@@ -272,13 +443,15 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
                     sessionText += " " + text
                 }
                 onCommittedText?(sessionText)
+                onLiveText?(sessionText)
             }
         case "replace":
-            let text = SpokenPunctuation.apply(body["text"] as? String ?? "")
+            let text = processDictation(body["text"] as? String ?? "")
             if !text.isEmpty {
                 livePartial = ""
                 sessionText = text
                 onReplacedText?(text)
+                onLiveText?(text)
             }
         case "stopped":
             if let lang = body["lang"] as? String, !lang.isEmpty {
@@ -286,12 +459,16 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
                 store.rememberDetectedLanguage(lang)
             }
             let raw = (body["text"] as? String ?? sessionText)
-            let finalText = SpokenPunctuation.apply(
+            let processed = DictationPostProcessor.apply(
                 raw.isEmpty ? sessionText : raw,
                 words: SpokenPunctuation.words(from: body["words"]),
-                eouProbability: SpokenPunctuation.eouProbability(from: body["eou"])
+                eouProbability: SpokenPunctuation.eouProbability(from: body["eou"]),
+                cleanup: store.cleanupTranscripts
             )
-            audioLevel = 0
+            let live = liveDisplayText()
+            let finalText = Self.preservedTranscript(final: processed, live: live.isEmpty ? sessionText : live)
+            stopGeneration += 1
+            publishLevel(0)
             livePartial = ""
             if !finalText.isEmpty {
                 sessionText = finalText
@@ -304,7 +481,8 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         case "error":
             let msg = body["message"] as? String ?? "Speech engine error"
             engineLog.error("Engine error: \(msg, privacy: .public)")
-            audioLevel = 0
+            stopGeneration += 1
+            publishLevel(0)
             state = .error(msg)
             deactivateCaptureSession()
         default:
@@ -769,9 +947,16 @@ extension TinyASRWebEngine {
         log("info", "first pcm chunk samples=" + pcm16k.length + " peak=" + peak.toFixed(4));
       }
       const now = performance.now();
-      if (now - lastLevelPost >= 80) {
+      if (now - lastLevelPost >= 50) {
         lastLevelPost = now;
-        post({ type: "level", value: Math.min(1, peak * 3.2) });
+        let sum = 0;
+        for (let i = 0; i < pcm16k.length; i++) {
+          const v = pcm16k[i];
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / pcm16k.length);
+        const scaled = Math.min(1, Math.max(0, rms / 0.22));
+        post({ type: "level", value: Math.sqrt(scaled) });
       }
       const copy = new Float32Array(pcm16k);
       recordedChunks.push(copy);
@@ -795,8 +980,9 @@ extension TinyASRWebEngine {
     function drainQueue() {
       try {
         if (pcmQueue.length && !detecting) {
-          const copy = mergeChunks(pcmQueue);
-          pcmQueue = [];
+          // One chunk per turn so microphone level messages can reach the meter
+          // while the recognizer is busy.
+          const copy = pcmQueue.shift();
           heardSamples += copy.length;
           if (detecting || !sessionPtr) {
             collectedChunks.push(copy);

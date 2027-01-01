@@ -93,6 +93,7 @@ struct VoiceKeyboardView: View {
         .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
         .background { if access.placement == .fullWidth { touchCatcher } }
         .ignoresSafeArea()
+        .environment(\.keyTick) { haptics.play(.key) }
         .onDisappear {
             showHistory = false
             haptics.stop()

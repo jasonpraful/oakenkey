@@ -71,7 +71,7 @@ final class ClipboardHistoryTests: XCTestCase {
         history.recordDictation("pinned", alsoCopy: false)
         history.togglePin(history.items[0])
         history.recordDictation("temporary", alsoCopy: false)
-        clock += ClipboardHistory.lifetime + 1
+        clock += ClipboardHistory.defaultLifetime + 1
         XCTAssertEqual(makeHistory().items.map(\.text), ["pinned"])
     }
 
@@ -132,7 +132,7 @@ final class ClipboardHistoryTests: XCTestCase {
         let history = makeHistory()
         history.isEnabled = false
         history.recordDictation("old", alsoCopy: false)
-        clock += ClipboardHistory.lifetime + 1
+        clock += ClipboardHistory.defaultLifetime + 1
         XCTAssertNil(history.textToPaste())
     }
 
@@ -156,5 +156,38 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(history.textToPaste(), "secret")
         preview = await history.pastePreview()
         XCTAssertEqual(preview, .text("secret"))
+    }
+
+    func testShorterLifetimeDeletesAtOnceAndReachesARunningKeyboard() {
+        let app = makeHistory(), keyboard = makeHistory()
+        keyboard.recordDictation("old", alsoCopy: false)
+        clock += 600
+        keyboard.recordDictation("new", alsoCopy: false)
+        app.lifetime = 300
+        XCTAssertEqual(app.items.map(\.text), ["new"])
+        keyboard.reload()
+        XCTAssertEqual(keyboard.lifetime, 300)
+        XCTAssertEqual(keyboard.items.map(\.text), ["new"])
+        XCTAssertEqual(makeHistory().lifetimeText, "5 minutes")
+    }
+
+    func testLongerLifetimeOutlastsADay() {
+        let history = makeHistory()
+        history.lifetime = 7 * 86_400
+        history.recordDictation("kept", alsoCopy: false)
+        clock += 6 * 86_400
+        XCTAssertEqual(makeHistory().items.map(\.text), ["kept"])
+        clock += 86_400
+        XCTAssertTrue(makeHistory().items.isEmpty)
+    }
+
+    func testItemExpiresWhileTheKeyboardStaysOpen() async {
+        let history = makeHistory()
+        history.lifetime = 60
+        history.recordDictation("brief", alsoCopy: false)
+        clock += 61
+        let preview = await history.pastePreview()
+        XCTAssertEqual(preview, .nothing)
+        XCTAssertTrue(history.items.isEmpty)
     }
 }

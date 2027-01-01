@@ -19,7 +19,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     static let maxUnpinned = 20
-    static let lifetime: TimeInterval = 24 * 60 * 60
+    static let defaultLifetime: TimeInterval = 24 * 60 * 60
     private static let maxCharacters = 20_000
 
     static let shared = ClipboardHistory(
@@ -41,7 +41,24 @@ final class ClipboardHistory: ObservableObject {
         }
     }
 
+    /// How long an item that is not pinned is kept. Shortening it deletes at once.
+    @Published var lifetime: TimeInterval {
+        didSet {
+            defaults.set(lifetime, forKey: Keys.lifetime)
+            reload()
+        }
+    }
+
+    /// Such as "1 day" or "30 minutes".
+    var lifetimeText: String {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = [.day, .hour, .minute]
+        return formatter.string(from: lifetime) ?? ""
+    }
+
     private enum Keys {
+        static let lifetime = "oakenkey.clipboardLifetime"
         static let enabled = "oakenkey.clipboardHistoryEnabled"
         static let seenChange = "oakenkey.seenPasteboardChange"
     }
@@ -66,6 +83,7 @@ final class ClipboardHistory: ObservableObject {
         self.pasteboard = pasteboard
         self.now = now
         self.isEnabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        self.lifetime = Self.storedLifetime(defaults)
         reload()
     }
 
@@ -74,13 +92,15 @@ final class ClipboardHistory: ObservableObject {
     func reload() {
         let enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
         if enabled != isEnabled { isEnabled = enabled }
+        let storedLifetime = Self.storedLifetime(defaults)
+        if storedLifetime != lifetime { lifetime = storedLifetime }
         guard !isLocked else {
             // Forget it in memory only. The file is unreadable now, not empty.
             items = []
             latestText = nil
             return
         }
-        if latestText != nil, now().timeIntervalSince(latestDate) > Self.lifetime { latestText = nil }
+        if latestText != nil, now().timeIntervalSince(latestDate) >= lifetime { latestText = nil }
         let stored = load()
         items = pruned(stored)
         if items != stored { save() }
@@ -89,6 +109,11 @@ final class ClipboardHistory: ObservableObject {
            !items.contains(where: { $0.text == latestText }) {
             self.latestText = nil
         }
+    }
+
+    private static func storedLifetime(_ defaults: UserDefaults) -> TimeInterval {
+        let stored = defaults.double(forKey: Keys.lifetime)
+        return stored > 0 ? stored : defaultLifetime
     }
 
     // MARK: - Lock screen
@@ -154,6 +179,11 @@ final class ClipboardHistory: ObservableObject {
             (pasteboard.changeCount, pasteboard.hasStrings)
         }.value
         guard !isLocked else { return .nothing }
+        // Items can run out while the keyboard is open.
+        let cutoff = now().addingTimeInterval(-lifetime)
+        if (latestText != nil && latestDate <= cutoff) || items.contains(where: { !$0.isPinned && $0.date <= cutoff }) {
+            reload()
+        }
         let hasNewCopy = defaults.object(forKey: Keys.seenChange) as? Int != changeCount
         if hasNewCopy, hasStrings { return .copied }
         if let text = latestText ?? items.max(by: { $0.date < $1.date })?.text {
@@ -239,7 +269,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func pruned(_ all: [Item]) -> [Item] {
-        let cutoff = now().addingTimeInterval(-Self.lifetime)
+        let cutoff = now().addingTimeInterval(-lifetime)
         let recent = all.filter { !$0.isPinned && $0.date > cutoff }
             .sorted { $0.date > $1.date }
             .prefix(Self.maxUnpinned)

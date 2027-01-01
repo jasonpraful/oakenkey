@@ -8,6 +8,8 @@ struct EmojiKeysView: View {
     let onInsertText: (String) -> Void
     let onDelete: (DeletionUnit) -> Void
 
+    @Environment(\.keyTick) private var keyTick
+
     /// What is left for three rows under the results.
     private static let searchKeyHeight = (KeyboardMetrics.contentHeight - 40 - 5 - 8) / 3
 
@@ -113,6 +115,7 @@ struct EmojiKeysView: View {
 
     private func emojiButton(_ item: EmojiItem, width: CGFloat?, height: CGFloat) -> some View {
         Button {
+            keyTick()
             onInsertText(item.glyph)
         } label: {
             Text(item.glyph)

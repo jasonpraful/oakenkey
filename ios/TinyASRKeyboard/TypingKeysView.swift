@@ -130,6 +130,8 @@ struct KeyFace: ViewModifier {
     let height: CGFloat
     let isPressed: Bool
 
+    @Environment(\.keyTick) private var keyTick
+
     func body(content: Content) -> some View {
         content
             .font(.system(size: kind == .character ? 22 : 16, weight: kind == .character ? .regular : .medium))
@@ -145,6 +147,9 @@ struct KeyFace: ViewModifier {
             .opacity(isPressed ? 0.65 : 1)
             // Half the gap belongs to each neighbour, so a near miss still types.
             .contentShape(Rectangle().inset(by: -3))
+            .onChange(of: isPressed) { _, pressed in
+                if pressed { keyTick() }
+            }
     }
 }
 

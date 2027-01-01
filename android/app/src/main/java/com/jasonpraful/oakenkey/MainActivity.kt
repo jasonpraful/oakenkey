@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,9 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
+import com.jasonpraful.oakenkey.model.LifetimeUnit
 import com.jasonpraful.oakenkey.model.ModelStore
+import com.jasonpraful.oakenkey.model.lifetimeText
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -60,6 +64,8 @@ fun OakenkeyAndroidApp(store: ModelStore) {
     var cleanupTranscripts by remember { mutableStateOf(store.cleanupTranscripts) }
     var formatLists by remember { mutableStateOf(store.formatLists) }
     var clipboardHistory by remember { mutableStateOf(store.clipboardHistoryEnabled) }
+    var clipboardLifetime by remember { mutableLongStateOf(store.clipboardLifetimeMs) }
+    var editLifetime by remember { mutableStateOf(false) }
     var confirmDownloadAll by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     val downloaded by store.downloadedIDs.collectAsState()
@@ -70,6 +76,19 @@ fun OakenkeyAndroidApp(store: ModelStore) {
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {}
+
+    if (editLifetime) {
+        LifetimeDialog(
+            current = clipboardLifetime,
+            onDismiss = { editLifetime = false },
+            onSave = {
+                clipboardLifetime = it
+                store.clipboardLifetimeMs = it
+                store.clipboardHistory.removeExpired()
+                editLifetime = false
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -210,7 +229,7 @@ fun OakenkeyAndroidApp(store: ModelStore) {
                 )
                 ListItem(
                     headlineContent = { Text("Clipboard History") },
-                    supportingContent = { Text("Touch and hold Paste to see it. Kept on this device for 24 hours, or longer if pinned. Turning this off deletes it.") },
+                    supportingContent = { Text("Touch and hold Paste to see it. Kept only on this device. Pinned items stay until you delete them. Turning this off deletes it.") },
                     trailingContent = {
                         Switch(
                             checked = clipboardHistory,
@@ -222,6 +241,15 @@ fun OakenkeyAndroidApp(store: ModelStore) {
                         )
                     }
                 )
+                if (clipboardHistory) {
+                    ListItem(
+                        headlineContent = { Text("Delete Clipboard History After") },
+                        supportingContent = { Text(lifetimeText(clipboardLifetime)) },
+                        trailingContent = {
+                            OutlinedButton(onClick = { editLifetime = true }) { Text("Change") }
+                        }
+                    )
+                }
                 OutlinedTextField(
                     value = scratchpad,
                     onValueChange = { scratchpad = it },
@@ -277,4 +305,39 @@ fun OakenkeyAndroidApp(store: ModelStore) {
             }
         }
     }
+}
+
+/** Saved only on request, because a shorter time deletes items at once. */
+@Composable
+private fun LifetimeDialog(current: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    var unit by remember { mutableStateOf(LifetimeUnit.of(current)) }
+    var count by remember { mutableStateOf((current / unit.ms).toString()) }
+    val valid = count.toIntOrNull()?.takeIf { it in 1..unit.largest }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete after") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = count,
+                    onValueChange = { text -> count = text.filter(Char::isDigit).take(2) },
+                    label = { Text("Number of ${unit.name.lowercase()}") },
+                    supportingText = { Text("1 to ${unit.largest}") },
+                    isError = valid == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                LifetimeUnit.entries.forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = option == unit, onClick = { unit = option })
+                        Text(option.name)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid != null, onClick = { valid?.let { onSave(it * unit.ms) } }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

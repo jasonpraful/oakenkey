@@ -70,10 +70,15 @@ class ModelStore(private val context: Context) {
         get() = prefs.getBoolean("clipboard_history", true)
         set(value) = prefs.edit().putBoolean("clipboard_history", value).apply()
 
+    var clipboardLifetimeMs: Long
+        get() = prefs.getLong("clipboard_lifetime_ms", ClipboardHistory.DEFAULT_LIFETIME_MS)
+        set(value) = prefs.edit().putLong("clipboard_lifetime_ms", value).apply()
+
     /** In noBackupFilesDir so copied text is not uploaded with an Android backup. */
     val clipboardHistory = ClipboardHistory(
         File(context.noBackupFilesDir, "clipboard-history.json"),
         isEnabled = { clipboardHistoryEnabled },
+        lifetimeMs = { clipboardLifetimeMs },
     )
 
     var lastDetectedLanguage: String?

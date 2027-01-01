@@ -12,6 +12,7 @@ import java.io.File
 class ClipboardHistory(
     private val file: File,
     private val isEnabled: () -> Boolean,
+    private val lifetimeMs: () -> Long = { DEFAULT_LIFETIME_MS },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     @Serializable
@@ -28,7 +29,7 @@ class ClipboardHistory(
 
     fun textToPaste(): String? {
         if (superseded) return null
-        return latest?.takeIf { now() - latestAt < LIFETIME_MS } ?: load().maxByOrNull { it.date }?.text
+        return latest?.takeIf { now() - latestAt < lifetimeMs() } ?: load().maxByOrNull { it.date }?.text
     }
 
     /** Something newer was copied that must not be kept, so Paste has to read the clipboard. */
@@ -39,7 +40,7 @@ class ClipboardHistory(
 
     /** Deletes what has expired. */
     fun removeExpired() {
-        if (now() - latestAt >= LIFETIME_MS) latest = null
+        if (now() - latestAt >= lifetimeMs()) latest = null
         load()
     }
 
@@ -83,12 +84,12 @@ class ClipboardHistory(
 
     private fun prune(items: List<Item>): List<Item> {
         val (pinned, rest) = items.partition { it.pinned }
-        return pinned + rest.filter { now() - it.date < LIFETIME_MS }.sortedByDescending { it.date }.take(MAX_UNPINNED)
+        return pinned + rest.filter { now() - it.date < lifetimeMs() }.sortedByDescending { it.date }.take(MAX_UNPINNED)
     }
 
     companion object {
         const val MAX_UNPINNED = 20
-        const val LIFETIME_MS = 24 * 60 * 60 * 1000L
+        const val DEFAULT_LIFETIME_MS = 24 * 60 * 60 * 1000L
 
         /**
          * What Paste inserts. Kept apart from the items so it works with history turned

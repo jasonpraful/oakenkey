@@ -17,6 +17,7 @@
 		1357DBBF6A9382346F159627 /* tinypar.tpar in Resources */ = {isa = PBXBuildFile; fileRef = 6DA7931F6895A7A9BC2B2B6A /* tinypar.tpar */; };
 		15AD367A23E5373AD7054787 /* TypingAssistantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BF15D7CCCEB449E036A4F8F /* TypingAssistantTests.swift */; };
 		16D444AEEA2ECEE56AB501D9 /* SuggestionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 696BF2B573666903DC414B16 /* SuggestionBar.swift */; };
+		1BECCCE5AE3EB0B650D3BB23 /* ClipboardLifetimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34CA7567D2A46A8F7F3120E3 /* ClipboardLifetimeView.swift */; };
 		21A98BA5E092E0E7E4506768 /* LegalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE4DF6133F06ACD3BBAABCD8 /* LegalViews.swift */; };
 		24E4CCCA2B2BCC23325B1CC3 /* ModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */; };
 		27CCAE6EB4209099D450A659 /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
@@ -133,6 +134,7 @@
 		1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelStore.swift; sourceTree = "<group>"; };
 		21507D7491A22AF7803D83F3 /* silero_vad.onnx */ = {isa = PBXFileReference; path = silero_vad.onnx; sourceTree = "<group>"; };
 		34C78BC49A773F0ECF322247 /* OakKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OakKey.swift; sourceTree = "<group>"; };
+		34CA7567D2A46A8F7F3120E3 /* ClipboardLifetimeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardLifetimeView.swift; sourceTree = "<group>"; };
 		45E13F640416B2EC469CCFB6 /* OakenkeyTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = OakenkeyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4742275C4A02B18221130D5E /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		48491D6E5A6785268926C32E /* LanguageCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageCatalog.swift; sourceTree = "<group>"; };
@@ -304,6 +306,7 @@
 			isa = PBXGroup;
 			children = (
 				C850B6E8BFC3AB3D963B5486 /* Assets.xcassets */,
+				34CA7567D2A46A8F7F3120E3 /* ClipboardLifetimeView.swift */,
 				E430ABD500A96727E69095E2 /* DictionaryView.swift */,
 				880A234BF2AB29333DC12E5B /* HomeView.swift */,
 				52E70BB8D63491DF477C08EB /* Info.plist */,
@@ -475,6 +478,7 @@
 			files = (
 				783209F026EB7CC62FA07F2C /* Autocorrect.swift in Sources */,
 				30CDC959BFD909B701D543BB /* ClipboardHistory.swift in Sources */,
+				1BECCCE5AE3EB0B650D3BB23 /* ClipboardLifetimeView.swift in Sources */,
 				7579A2E2426A4187B8C7D0D9 /* ClipboardPasteView.swift in Sources */,
 				A5C4CE389067C8CFCDEEE4E3 /* DeleteKey.swift in Sources */,
 				FFD3578B6F396645737BE143 /* DictationPostProcessor.swift in Sources */,

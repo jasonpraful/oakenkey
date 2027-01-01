@@ -43,6 +43,15 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(fullStopShortcut, forKey: Keys.fullStopShortcut) }
     }
 
+    @Published var keyHaptics: HapticStrength {
+        didSet { sharedDefaults.set(keyHaptics.rawValue, forKey: Keys.keyHaptics) }
+    }
+
+    /// Everything the oak key does, including holding it to talk.
+    @Published var spaceHaptics: HapticStrength {
+        didSet { sharedDefaults.set(spaceHaptics.rawValue, forKey: Keys.spaceHaptics) }
+    }
+
     @Published private(set) var lastDetectedLanguage: String?
 
     private enum Keys {
@@ -54,6 +63,8 @@ final class ModelStore: NSObject, ObservableObject {
         static let autocorrects = "oakenkey.autocorrects"
         static let autocapitalizes = "oakenkey.autocapitalizes"
         static let fullStopShortcut = "oakenkey.fullStopShortcut"
+        static let keyHaptics = "oakenkey.keyHaptics"
+        static let spaceHaptics = "oakenkey.spaceHaptics"
         static let lastDetectedLanguage = "tinyasr.lastDetectedLanguage"
     }
 
@@ -77,6 +88,8 @@ final class ModelStore: NSObject, ObservableObject {
         self.autocorrects = defaults.object(forKey: Keys.autocorrects) as? Bool ?? true
         self.autocapitalizes = defaults.object(forKey: Keys.autocapitalizes) as? Bool ?? true
         self.fullStopShortcut = defaults.object(forKey: Keys.fullStopShortcut) as? Bool ?? true
+        self.keyHaptics = Self.strength(defaults, Keys.keyHaptics, default: .light)
+        self.spaceHaptics = Self.strength(defaults, Keys.spaceHaptics, default: .medium)
         self.lastDetectedLanguage = defaults.string(forKey: Keys.lastDetectedLanguage)
         super.init()
         refreshDownloadedPacks()
@@ -93,6 +106,12 @@ final class ModelStore: NSObject, ObservableObject {
         fullStopShortcut = flag(Keys.fullStopShortcut, default: true)
         autocapitalizes = flag(Keys.autocapitalizes, default: true)
         autocorrects = flag(Keys.autocorrects, default: true)
+        keyHaptics = Self.strength(sharedDefaults, Keys.keyHaptics, default: .light)
+        spaceHaptics = Self.strength(sharedDefaults, Keys.spaceHaptics, default: .medium)
+    }
+
+    private static func strength(_ defaults: UserDefaults, _ key: String, default value: HapticStrength) -> HapticStrength {
+        defaults.string(forKey: key).flatMap(HapticStrength.init) ?? value
     }
 
     var modelsDirectory: URL {

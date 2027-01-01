@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.content.getSystemService
 import com.jasonpraful.oakenkey.engine.TinyASREngine
 import com.jasonpraful.oakenkey.model.ModelStore
+import com.jasonpraful.oakenkey.model.lifetimeText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -247,7 +248,7 @@ class TinyASRInputMethodService : InputMethodService() {
         if (items.isEmpty()) {
             list.addView(TextView(this).apply {
                 text = if (store.clipboardHistoryEnabled) {
-                    "Nothing here yet. Your dictations and copied text stay on this device for 24 hours."
+                    "Nothing here yet. Your dictations and copied text stay on this device for ${lifetimeText(store.clipboardLifetimeMs)}."
                 } else {
                     "Clipboard history is off. Turn it on in the Oakenkey app."
                 }

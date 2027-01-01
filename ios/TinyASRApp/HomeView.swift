@@ -20,6 +20,9 @@ struct HomeView: View {
     @ObservedObject private var history = ClipboardHistory.shared
     @ObservedObject private var dictionary = PersonalDictionary.shared
     @StateObject private var engine = TinyASRWebEngine(store: .shared)
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var haptics = OakHaptics()
+    @State private var editingLifetime = false
     @State private var micGranted: Bool = false
     @State private var scratchpadText: String = ""
     @State private var dictationBase: String = ""
@@ -126,15 +129,35 @@ struct HomeView: View {
                     Text("Press delete right after a correction to get back what you typed. Oakenkey remembers and leaves that word alone. Double-tap space for a full stop.")
                 }
 
+                // No iPad can vibrate.
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Section {
+                        hapticPicker("Keys", selection: $store.keyHaptics)
+                            .onChange(of: store.keyHaptics) { _, _ in haptics.play(.key) }
+                        hapticPicker("Space Bar", selection: $store.spaceHaptics)
+                            .onChange(of: store.spaceHaptics) { _, _ in haptics.play(.press) }
+                    } header: {
+                        Text("Haptics")
+                    } footer: {
+                        Text("You feel each strength as you choose it. Space Bar also covers holding it to talk. Haptics in the keyboard need Allow Full Access.")
+                    }
+                }
+
                 Section {
                     Toggle("Clipboard History", isOn: $history.isEnabled)
+                    if history.isEnabled {
+                        Button { editingLifetime = true } label: {
+                            LabeledContent("Delete After", value: history.lifetimeText)
+                        }
+                        .tint(.primary)
+                    }
                     if !history.items.isEmpty {
                         Button("Clear Clipboard History", role: .destructive) { history.clear() }
                     }
                 } header: {
                     Text("Clipboard")
                 } footer: {
-                    Text("Touch and hold the keyboard’s Paste button to see recent dictations and copied text. The last \(ClipboardHistory.maxUnpinned) items are kept on this device and deleted after 24 hours, except ones you pin. Turning this off deletes the history.")
+                    Text("Touch and hold the keyboard’s Paste button to see recent dictations and copied text. The last \(ClipboardHistory.maxUnpinned) items are kept on this device. Older ones are deleted the next time Oakenkey opens, except ones you pin. Turning this off deletes the history.")
                 }
 
                 Section {
@@ -215,6 +238,10 @@ struct HomeView: View {
             }
             .navigationTitle("Oakenkey")
             .background(EngineHostView(engine: engine).frame(width: 2, height: 2).opacity(0.02))
+            .sheet(isPresented: $editingLifetime) { ClipboardLifetimeView(history: history) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { history.reload() }
+            }
             .sheet(isPresented: $showKeyboardPreview) {
                 NavigationStack {
                     VStack(spacing: 0) {
@@ -291,6 +318,12 @@ struct HomeView: View {
                 applySessionText(text)
             }
             }
+        }
+    }
+
+    private func hapticPicker(_ title: String, selection: Binding<HapticStrength>) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(HapticStrength.allCases) { Text($0.name).tag($0) }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.jasonpraful.oakenkey
 
 import com.jasonpraful.oakenkey.model.ClipboardHistory
+import com.jasonpraful.oakenkey.model.lifetimeText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,8 +15,9 @@ class ClipboardHistoryTest {
     @get:Rule val folder = TemporaryFolder()
     private var clock = 1_000_000_000L
     private var enabled = true
+    private var lifetime = ClipboardHistory.DEFAULT_LIFETIME_MS
     private val file get() = File(folder.root, "history.json")
-    private fun history() = ClipboardHistory(file, { enabled }, { clock })
+    private fun history() = ClipboardHistory(file, { enabled }, { lifetime }, { clock })
 
     @Before fun reset() = history().clear()
 
@@ -36,7 +38,7 @@ class ClipboardHistoryTest {
         assertEquals(21, history.items.size)
         assertEquals("pinned", history.items[0].text)
         assertEquals("item 29", history.items[1].text)
-        clock += ClipboardHistory.LIFETIME_MS
+        clock += lifetime
         assertEquals(listOf("pinned"), history().items.map { it.text })
     }
 
@@ -63,9 +65,19 @@ class ClipboardHistoryTest {
     @Test fun expiredTextIsDeletedFromDiskAndNotPasted() {
         val history = history()
         history.record("old", fromDictation = true)
-        clock += ClipboardHistory.LIFETIME_MS + 1
+        clock += lifetime + 1
         assertNull(history.textToPaste())
         history.removeExpired()
         assertFalse(file.exists())
+    }
+
+    @Test fun shorterLifetimeAppliesToWhatIsAlreadyKept() {
+        val history = history()
+        history.record("old", fromDictation = true)
+        clock += 600_000
+        history.record("new", fromDictation = true)
+        lifetime = 300_000
+        assertEquals(listOf("new"), history.items.map { it.text })
+        assertEquals(listOf("5 minutes", "1 day", "23 hours"), listOf(lifetime, 86_400_000L, 82_800_000L).map(::lifetimeText))
     }
 }

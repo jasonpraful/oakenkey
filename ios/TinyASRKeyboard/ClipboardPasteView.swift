@@ -110,7 +110,7 @@ struct ClipboardHistoryView: View {
             Text(history.isEnabled ? "Nothing here yet" : "Clipboard history is off")
                 .font(.subheadline.weight(.semibold))
             Text(history.isEnabled
-                ? "Your dictations appear here, along with copied text when you paste it or open this list. They stay on this device for 24 hours."
+                ? "Your dictations appear here, along with copied text when you paste it or open this list. They stay on this device for \(history.lifetimeText)."
                 : "Turn it on in the Oakenkey app.")
                 .font(.footnote)
                 .foregroundStyle(Color(uiColor: KeyboardChrome.inkSecondary))

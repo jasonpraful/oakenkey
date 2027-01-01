@@ -54,6 +54,7 @@ struct VoiceKeyboardView: View {
     let onInsertText: (String) -> Void
     let onReturn: () -> Void
     var onPickSuggestion: (TypingAssistant.Suggestion) -> Void = { _ in }
+    var onSwipe: ([String]) -> Void = { _ in }
     let onPasteText: (String) -> Void
     let onUndoLast: () -> Void
     /// Removes what was heard so far and ignores the rest of this dictation.
@@ -121,9 +122,12 @@ struct VoiceKeyboardView: View {
             if !Task.isCancelled { notice = nil }
         }
         .task(id: access.hasFullAccess) {
-            // Neither check reads the copied text, so iOS does not ask the user.
+            // The copied text itself is only read for someone who chose All Apps.
             while !Task.isCancelled, access.hasFullAccess {
-                if !isDictating { await refreshPastePreview() }
+                if !isDictating {
+                    await history.importQuietly()
+                    await refreshPastePreview()
+                }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -165,7 +169,15 @@ struct VoiceKeyboardView: View {
         } else {
             VStack(spacing: 8) {
                 typingStrip
-                TypingKeysView(page: $page, assistant: assistant, onInsertText: type, onDelete: delete)
+                TypingKeysView(
+                    page: $page, assistant: assistant, onInsertText: type, onDelete: delete,
+                    swipes: store.swipesToType,
+                    onSwipe: { words in
+                        rollover.commitPendingTap()
+                        canUndo = false
+                        onSwipe(words)
+                    }
+                )
             }
         }
     }
@@ -237,6 +249,17 @@ struct VoiceKeyboardView: View {
 
     private var languageMenu: some View {
         Menu {
+            Picker(selection: $store.dictationStyle) {
+                ForEach(DictationStyle.allCases) { style in
+                    Text(style.name)
+                    Text(style.summary)
+                }
+            } label: {
+                Label("Style", systemImage: "textformat")
+                Text(store.dictationStyle.name)
+            }
+            .pickerStyle(.menu)
+            Divider()
             Button {
                 store.selectedLanguage = "auto"
             } label: {
@@ -263,7 +286,7 @@ struct VoiceKeyboardView: View {
                 .contentShape(Rectangle())
         }
         .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
-        .accessibilityLabel("Dictation language, \(LanguageCatalog.displayName(forCode: store.selectedLanguage))")
+        .accessibilityLabel("Dictation language and style, \(LanguageCatalog.displayName(forCode: store.selectedLanguage)), \(store.dictationStyle.name)")
     }
 
     private var dictationStrip: some View {

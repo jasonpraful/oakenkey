@@ -1,6 +1,6 @@
 # Oakenkey Privacy Policy
 
-Last updated: 1 January 2027
+Last updated: 2 January 2027
 
 Oakenkey is a free on-device keyboard for typing and speech-to-text. Dictation is unlimited and runs on your device. This policy describes what the app does with information on your iPhone, iPad, or Android device.
 
@@ -12,7 +12,7 @@ The keyboard may read nearby text in the current text field so it can insert a t
 
 If **Also Copy to Clipboard** is on, the latest transcript is written to the system clipboard so you can paste it elsewhere. This setting is on by default and can be turned off in the Oakenkey app.
 
-**Clipboard History.** Recent dictations and text you copy are kept in a history so you can paste them again. It is stored only on your device and left out of device backups. It holds up to 20 items, each deleted the next time Oakenkey opens after 24 hours (newer versions let you set this from 1 minute to 30 days), plus any you pin, which stay until you delete them. On iPhone and iPad, Oakenkey reads copied text only when you tap Paste or open the history. On Android, it also saves text you copy while the keyboard is running, except text another app marks as sensitive. Copied text can include private information such as passwords. You can delete single items, clear the history, or turn it off in the Oakenkey app, which deletes it. It is on by default.
+**Clipboard History.** Recent dictations and text you copy are kept in a history so you can paste them again. It is stored only on your device and left out of device backups. It holds up to 20 items, each deleted the next time Oakenkey opens after 24 hours (newer versions let you set this from 1 minute to 30 days), plus any you pin, which stay until you delete them. On iPhone and iPad, Oakenkey reads copied text only when you tap Paste or open the history. In newer versions, copied text is saved only if you choose All Apps in the Oakenkey app. Then Oakenkey reads your latest copy when the keyboard opens and while it is open. On Android, it also saves text you copy while the keyboard is running, except text another app marks as sensitive. Copied text can include private information such as passwords. You can delete single items, clear the history, or turn it off in the Oakenkey app, which deletes it. It is on by default.
 
 Language packs you download, and the preferences you set in the app, stay in the app’s on-device storage and shared keyboard container.
 

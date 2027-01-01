@@ -24,6 +24,10 @@ Oakenkey types letters, numbers, and punctuation, and it can turn speech into te
 - Say a name plus emoji, such as “smiley emoji”, to insert that emoji
 - On iOS, add names and words it gets wrong to a dictionary, and close-sounding mistakes are corrected
 - On iOS, autocorrect with suggestions, automatic capitals, and a double-space full stop. Delete takes a correction back
+- On iOS, slide from letter to letter to type a word
+- On iOS, choose how dictation is written: formal, casual, very casual, or excited
+- On iOS, set how strong the haptics are, and whether clipboard history is off, dictations only, or from all apps
+- Choose how long clipboard history lasts, from 1 minute to 30 days
 - On iOS, your text replacements from Settings work for typing and dictation
 - Optionally clean up a transcript on the device after dictation
 - Insert the transcript into the current text field

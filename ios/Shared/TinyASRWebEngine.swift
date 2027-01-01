@@ -244,7 +244,8 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     private func processDictation(_ text: String) -> String {
         // Lists are only formed from the finished transcript. Live text arrives in
         // fragments, so markers would appear and vanish while the user speaks.
-        DictationPostProcessor.apply(text, cleanup: store.cleanupTranscripts, personalize: personalize)
+        let processed = DictationPostProcessor.apply(text, cleanup: store.cleanupTranscripts, personalize: personalize)
+        return store.dictationStyle.apply(processed, isFinished: false)
     }
 
     private func personalize(_ text: String) -> String {
@@ -564,7 +565,9 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
                 personalize: raw.isEmpty ? { $0 } : personalize
             )
             let live = liveDisplayText()
-            let finalText = Self.preservedTranscript(final: processed, live: live.isEmpty ? sessionText : live)
+            let finalText = store.dictationStyle.apply(
+                Self.preservedTranscript(final: processed, live: live.isEmpty ? sessionText : live)
+            )
             stopGeneration += 1
             publishLevel(0)
             livePartial = ""

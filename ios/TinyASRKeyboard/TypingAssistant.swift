@@ -22,6 +22,7 @@ final class TypingAssistant: ObservableObject {
 
     struct Options: Equatable {
         var corrects = true
+        var suggests = true
         var capitalization: UITextAutocapitalizationType = .sentences
         var usesFullStopShortcut = true
     }
@@ -41,6 +42,8 @@ final class TypingAssistant: ObservableObject {
     /// A space added after a picked suggestion. Punctuation takes its place.
     private var addedSpace = false
     private var lastSpaceAt = Date.distantPast
+    /// The word just swiped, with what it could have been instead.
+    private var lastSwipe: (word: String, others: [String])?
     private var refreshing: Task<Void, Never>?
 
     init(autocorrect: Autocorrect? = nil, rejected: RejectedCorrections? = nil, now: @escaping () -> Date = Date.init) {
@@ -63,25 +66,56 @@ final class TypingAssistant: ObservableObject {
         lastChange = nil
         addedSpace = false
         lastSpaceAt = .distantPast
+        lastSwipe = nil
     }
 
     // MARK: - Keys
 
+    func warmUpSwiping() async { await autocorrect.warmUp() }
+
+    func swipeWords(_ touches: [CGPoint], keys: [Character: CGPoint]) -> [String] {
+        let own = ownWords()
+        let decoder = SwipeDecoder(completions: { [autocorrect] prefix in
+            own.filter { $0.lowercased().hasPrefix(prefix) } + autocorrect.words(beginningWith: prefix)
+        }, keys: keys)
+        return decoder.words(for: touches)
+    }
+
+    /// Types the first word. The rest are offered above the keys.
+    func swipe(_ words: [String], into target: TypingTarget) {
+        guard let word = words.first else { return }
+        reset()
+        if let last = target.textBefore.last, !last.isWhitespace, !"([{\"“‘/@#".contains(last) { target.insertText(" ") }
+        target.insertText(word)
+        lastSwipe = (word, Array(words.dropFirst()))
+    }
+
+    /// The swiped word, as long as the cursor is still right behind it.
+    private func swiped(before target: TypingTarget) -> (word: String, others: [String])? {
+        lastSwipe.flatMap { target.textBefore.hasSuffix($0.word) ? $0 : nil }
+    }
+
     func type(_ text: String, into target: TypingTarget) {
         let hadAddedSpace = addedSpace
         addedSpace = false
+        let swiped = swiped(before: target)
+        lastSwipe = nil
 
         guard text.count == 1, let key = text.first, Self.endsWord(key) else {
             lastChange = nil
             lastSpaceAt = .distantPast
+            // A letter after a swiped word starts the next one.
+            if swiped != nil, text.count == 1, text.first?.isLetter == true { target.insertText(" ") }
             target.insertText(text)
             return
         }
         if key == " ", turnIntoFullStop(target) { return }
         if hadAddedSpace, key != " ", key != "\n", target.textBefore.hasSuffix(" ") {
             target.deleteBackward()
-        } else {
+        } else if swiped == nil {
             finishWord(endingWith: text, in: target)
+        } else {
+            lastChange = nil
         }
         target.insertText(text)
         lastSpaceAt = key == " " ? now() : .distantPast
@@ -90,6 +124,13 @@ final class TypingAssistant: ObservableObject {
     func delete(_ unit: DeletionUnit, in target: TypingTarget) {
         addedSpace = false
         lastSpaceAt = .distantPast
+        // A wrong swipe goes in one press, like a single letter would.
+        let swiped = swiped(before: target)
+        lastSwipe = nil
+        if let swiped {
+            for _ in swiped.word { target.deleteBackward() }
+            return
+        }
         if let change = lastChange {
             lastChange = nil
             if target.textBefore.hasSuffix(change.written + change.ending) {
@@ -102,10 +143,11 @@ final class TypingAssistant: ObservableObject {
     }
 
     func pick(_ suggestion: Suggestion, in target: TypingTarget) {
-        guard let word = Self.currentWord(target) else { return }
+        guard let word = swiped(before: target)?.word ?? Self.currentWord(target) else { return }
         lastChange = nil
+        lastSwipe = nil
         if suggestion.role == .typed {
-            rejected.add(word)
+            if suggestion.text == word, autocorrect.check(word, own: ownWords()).correction != nil { rejected.add(word) }
         } else {
             replace(word, with: suggestion.text, in: target)
         }
@@ -180,12 +222,18 @@ final class TypingAssistant: ObservableObject {
     }
 
     func currentSuggestions(_ target: TypingTarget) -> [Suggestion] {
-        guard options.corrects, let word = Self.currentWord(target) else { return [] }
+        guard options.suggests else { return [] }
+        if let swiped = swiped(before: target) {
+            return [Suggestion(text: swiped.word, role: .typed)] + swiped.others.prefix(2).map { Suggestion(text: $0, role: .other) }
+        }
+        guard let word = Self.currentWord(target) else { return [] }
         let result = autocorrect.check(word, own: ownWords())
-        let correction = rejected.contains(word) ? nil : result.correction
+        let found = rejected.contains(word) ? nil : result.correction
+        let correction = options.corrects ? found : nil
         var list = [Suggestion(text: word, role: .typed)]
         if let correction { list.append(Suggestion(text: correction, role: .correction)) }
-        for other in result.alternatives where list.count < 3 && !list.contains(where: { $0.text == other }) {
+        // Without auto-correction the fix is only offered.
+        for other in (options.corrects ? [] : [found].compactMap { $0 }) + result.alternatives where list.count < 3 && !list.contains(where: { $0.text == other }) {
             list.append(Suggestion(text: other, role: .other))
         }
         return list

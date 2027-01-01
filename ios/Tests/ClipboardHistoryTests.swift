@@ -27,8 +27,14 @@ final class ClipboardHistoryTests: XCTestCase {
         ClipboardHistory(directory: directory, defaults: defaults, pasteboard: pasteboard, now: { self.clock }, isLocked: { self.locked })
     }
 
-    func testPasteUsesDictationUntilSomethingNewerIsCopied() {
+    private func makeFullHistory() -> ClipboardHistory {
         let history = makeHistory()
+        history.scope = .everything
+        return history
+    }
+
+    func testPasteUsesDictationUntilSomethingNewerIsCopied() {
+        let history = makeFullHistory()
         history.recordDictation("dictated", alsoCopy: false)
         XCTAssertEqual(history.textToPaste(), "dictated")
         pasteboard.string = "copied"
@@ -85,7 +91,7 @@ final class ClipboardHistoryTests: XCTestCase {
     func testTurningOffDeletesHistoryButPasteStillWorks() throws {
         let history = makeHistory()
         history.recordDictation("secret", alsoCopy: false)
-        history.isEnabled = false
+        history.scope = .off
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
         history.recordDictation("still pastes", alsoCopy: false)
         XCTAssertTrue(history.items.isEmpty)
@@ -97,7 +103,7 @@ final class ClipboardHistoryTests: XCTestCase {
         keyboard.recordDictation("private", alsoCopy: false)
         app.clear()
         XCTAssertNil(keyboard.textToPaste())
-        app.isEnabled = false
+        app.scope = .off
         keyboard.reload()
         keyboard.recordDictation("not kept", alsoCopy: false)
         XCTAssertTrue(keyboard.items.isEmpty)
@@ -120,7 +126,7 @@ final class ClipboardHistoryTests: XCTestCase {
     }
 
     func testConcealedCopyPastesButIsNotKept() {
-        let history = makeHistory()
+        let history = makeFullHistory()
         history.recordDictation("dictated", alsoCopy: false)
         pasteboard.items = [["public.utf8-plain-text": "hunter2", "org.nspasteboard.ConcealedType": ""]]
         history.importNewCopy()
@@ -130,7 +136,7 @@ final class ClipboardHistoryTests: XCTestCase {
 
     func testLatestTextExpiresWithHistoryOff() {
         let history = makeHistory()
-        history.isEnabled = false
+        history.scope = .off
         history.recordDictation("old", alsoCopy: false)
         clock += ClipboardHistory.defaultLifetime + 1
         XCTAssertNil(history.textToPaste())
@@ -144,7 +150,7 @@ final class ClipboardHistoryTests: XCTestCase {
     }
 
     func testPreviewMatchesPasteWithoutShowingUnreadCopies() async {
-        let history = makeHistory()
+        let history = makeFullHistory()
         var preview = await history.pastePreview()
         XCTAssertEqual(preview, .nothing)
         history.recordDictation("first line\nsecond", alsoCopy: false)
@@ -189,5 +195,38 @@ final class ClipboardHistoryTests: XCTestCase {
         let preview = await history.pastePreview()
         XCTAssertEqual(preview, .nothing)
         XCTAssertTrue(history.items.isEmpty)
+    }
+
+    func testDictationsOnlyPastesCopiesWithoutKeepingThem() async {
+        let history = makeHistory()
+        XCTAssertEqual(history.scope, .dictations)
+        history.recordDictation("dictated", alsoCopy: false)
+        pasteboard.string = "copied"
+        await history.importQuietly()
+        history.importNewCopy()
+        XCTAssertEqual(history.textToPaste(), "copied")
+        XCTAssertEqual(history.textToPaste(), "copied", "still the newest the second time")
+        XCTAssertEqual(history.items.map(\.text), ["dictated"])
+    }
+
+    func testAllAppsSavesCopiesWithoutATap() async {
+        let history = makeFullHistory()
+        pasteboard.string = "copied elsewhere"
+        await history.importQuietly()
+        XCTAssertEqual(history.items.map(\.text), ["copied elsewhere"])
+        pasteboard.items = [["public.utf8-plain-text": "hunter2", "org.nspasteboard.ConcealedType": ""]]
+        await history.importQuietly()
+        XCTAssertEqual(history.items.map(\.text), ["copied elsewhere"])
+        locked = true
+        pasteboard.string = "while locked"
+        await history.importQuietly()
+        locked = false
+        history.reload()
+        XCTAssertEqual(history.items.map(\.text), ["copied elsewhere"])
+    }
+
+    func testHistoryTurnedOffBeforeTheChoiceStaysOff() {
+        defaults.set(false, forKey: "oakenkey.clipboardHistoryEnabled")
+        XCTAssertEqual(makeHistory().scope, .off)
     }
 }

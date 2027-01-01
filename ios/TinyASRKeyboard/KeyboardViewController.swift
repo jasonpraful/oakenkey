@@ -53,6 +53,11 @@ final class KeyboardViewController: UIInputViewController {
                 self.assistant.pick(suggestion, in: self.target)
                 self.assistant.refresh(self.target)
             },
+            onSwipe: { [weak self] words in
+                guard let self else { return }
+                self.assistant.swipe(words, into: self.target)
+                self.assistant.refresh(self.target)
+            },
             onPasteText: { [weak self] text in
                 guard let self else { return }
                 self.assistant.reset()
@@ -192,6 +197,11 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Does not need Full Access or any permission.
     private func loadTextReplacements() {
+        guard store.usesTextReplacements else {
+            engine.textReplacements = TextReplacements()
+            assistant.replacements = TextReplacements()
+            return
+        }
         requestSupplementaryLexicon { [weak self] lexicon in
             let pairs = lexicon.entries.map { (shortcut: $0.userInput, phrase: $0.documentText) }
             Task { @MainActor in
@@ -212,6 +222,7 @@ final class KeyboardViewController: UIInputViewController {
         let isAddress = [.emailAddress, .URL, .webSearch].contains(proxy.keyboardType ?? .default)
         assistant.options = TypingAssistant.Options(
             corrects: store.autocorrects && proxy.autocorrectionType != .no && !isAddress,
+            suggests: store.showsSuggestions && proxy.autocorrectionType != .no && !isAddress,
             capitalization: store.autocapitalizes && !isAddress ? proxy.autocapitalizationType ?? .sentences : .none,
             usesFullStopShortcut: store.fullStopShortcut && !isAddress
         )

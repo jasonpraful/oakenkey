@@ -23,6 +23,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var haptics = OakHaptics()
     @State private var editingLifetime = false
+    @State private var showPasteGuide = false
     @State private var micGranted: Bool = false
     @State private var scratchpadText: String = ""
     @State private var dictationBase: String = ""
@@ -104,6 +105,14 @@ struct HomeView: View {
                         }
                     }
 
+                    Picker("Style", selection: $store.dictationStyle) {
+                        ForEach(DictationStyle.allCases) { Text($0.name).tag($0) }
+                    }
+                    Text(store.dictationStyle.apply(DictationStyle.sample))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Example: \(store.dictationStyle.apply(DictationStyle.sample))")
+
                     Toggle("Auto-Detect Spoken Language", isOn: $store.autoDetectEnabled)
                     Toggle("Also Copy to Clipboard", isOn: $store.autoCopyToClipboard)
                     Toggle("Clean Up Transcript", isOn: $store.cleanupTranscripts)
@@ -116,17 +125,20 @@ struct HomeView: View {
                 } header: {
                     Text("Dictation")
                 } footer: {
-                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji. Saying “one, buy milk, two, call the bank” makes a numbered list. Dictionary teaches Oakenkey names and words it gets wrong. Your text replacements from iOS Settings work too.")
+                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji. Saying “one, buy milk, two, call the bank” makes a numbered list. Dictionary teaches Oakenkey names and words it gets wrong.")
                 }
 
                 Section {
+                    Toggle("Swipe to Type", isOn: $store.swipesToType)
                     Toggle("Auto-Correction", isOn: $store.autocorrects)
+                    Toggle("Suggestions", isOn: $store.showsSuggestions)
+                    Toggle("Text Replacements", isOn: $store.usesTextReplacements)
                     Toggle("Auto-Capitalization", isOn: $store.autocapitalizes)
                     Toggle("“.” Shortcut", isOn: $store.fullStopShortcut)
                 } header: {
                     Text("Typing")
                 } footer: {
-                    Text("Press delete right after a correction to get back what you typed. Oakenkey remembers and leaves that word alone. Double-tap space for a full stop.")
+                    Text("Swipe to Type lets you slide from letter to letter and lift to finish a word. Press delete right after a correction to get back what you typed. Oakenkey remembers and leaves that word alone. Text Replacements come from iOS Settings and work when you dictate too. Double-tap space for a full stop.")
                 }
 
                 // No iPad can vibrate.
@@ -144,7 +156,12 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Toggle("Clipboard History", isOn: $history.isEnabled)
+                    Picker("Save", selection: scopeChoice) {
+                        ForEach(ClipboardHistory.Scope.allCases) { Text($0.name).tag($0) }
+                    }
+                    if history.scope == .everything {
+                        Button("Allow Paste in Settings…") { showPasteGuide = true }
+                    }
                     if history.isEnabled {
                         Button { editingLifetime = true } label: {
                             LabeledContent("Delete After", value: history.lifetimeText)
@@ -157,7 +174,7 @@ struct HomeView: View {
                 } header: {
                     Text("Clipboard")
                 } footer: {
-                    Text("Touch and hold the keyboard’s Paste button to see recent dictations and copied text. The last \(ClipboardHistory.maxUnpinned) items are kept on this device. Older ones are deleted the next time Oakenkey opens, except ones you pin. Turning this off deletes the history.")
+                    Text("Touch and hold the keyboard’s Paste button to see what was saved. All Apps saves text you copied anywhere, when you next open the keyboard. iOS only shows Oakenkey your latest copy. The last \(ClipboardHistory.maxUnpinned) items are kept on this device. Older ones are deleted the next time Oakenkey opens, except ones you pin. Off deletes the history.")
                 }
 
                 Section {
@@ -238,6 +255,7 @@ struct HomeView: View {
             }
             .navigationTitle("Oakenkey")
             .background(EngineHostView(engine: engine).frame(width: 2, height: 2).opacity(0.02))
+            .sheet(isPresented: $showPasteGuide) { PasteGuideView(history: history) }
             .sheet(isPresented: $editingLifetime) { ClipboardLifetimeView(history: history) }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { history.reload() }
@@ -265,6 +283,10 @@ struct HomeView: View {
                             },
                             onInsertText: { scratchpadText += $0 },
                             onReturn: { scratchpadText += "\n" },
+                            onSwipe: { words in
+                                if let last = scratchpadText.last, !last.isWhitespace { scratchpadText += " " }
+                                scratchpadText += words[0]
+                            },
                             onPasteText: { scratchpadText += $0 },
                             onUndoLast: { scratchpadText = "" },
                             dictationContext: { scratchpadText }
@@ -317,6 +339,19 @@ struct HomeView: View {
                 guard capturingDictation, !text.isEmpty else { return }
                 applySessionText(text)
             }
+            }
+        }
+    }
+
+    /// All Apps needs a word first. It turns on from the guide, not from here.
+    private var scopeChoice: Binding<ClipboardHistory.Scope> {
+        Binding {
+            history.scope
+        } set: { scope in
+            if scope == .everything, history.scope != .everything {
+                showPasteGuide = true
+            } else {
+                history.scope = scope
             }
         }
     }

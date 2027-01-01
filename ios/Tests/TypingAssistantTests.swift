@@ -154,4 +154,74 @@ final class TypingAssistantTests: XCTestCase {
         print("SPELLING ms per word:", each * 1000)
         XCTAssertLessThan(each, 0.05)
     }
+
+    func testSuggestionsAndCorrectionsTurnOffSeparately() {
+        let field = Field(), assistant = makeAssistant()
+        assistant.options.corrects = false
+        write("teh", assistant, field)
+        XCTAssertEqual(assistant.currentSuggestions(field).prefix(2).map(\.text), ["teh", "the"])
+        XCTAssertFalse(assistant.currentSuggestions(field).contains { $0.role == .correction })
+        write(" ", assistant, field)
+        XCTAssertEqual(field.textBefore, "teh ")
+        assistant.options = .init(corrects: true, suggests: false)
+        write("teh", assistant, field)
+        XCTAssertTrue(assistant.currentSuggestions(field).isEmpty)
+        write(" ", assistant, field)
+        XCTAssertEqual(field.textBefore, "teh the ")
+    }
+
+    // MARK: - Swiping
+
+    /// A line through the letters of a word, with the corners cut a little.
+    private func line(_ word: String, _ keys: [Character: CGPoint]) -> [CGPoint] {
+        var points = SwipeDecoder.resample(word.compactMap { keys[$0] }, 50)
+        for index in 1..<(points.count - 1) {
+            points[index].x = (points[index - 1].x + points[index].x + points[index + 1].x) / 3
+            points[index].y = (points[index - 1].y + points[index].y + points[index + 1].y) / 3
+        }
+        return points
+    }
+
+    private var keys: [Character: CGPoint] {
+        TypingKeysView.centers(width: 390).mapValues { CGPoint(x: $0.x / 39.6, y: $0.y / 39.6) }
+    }
+
+    func testSwipedLinesBecomeWords() async {
+        let assistant = makeAssistant(own: ["Gaveli"])
+        await assistant.warmUpSwiping()
+        for word in ["hello", "the", "what", "tomorrow", "keyboard", "please", "meeting", "thanks", "because", "family"] {
+            XCTAssertEqual(assistant.swipeWords(line(word, keys), keys: keys).first?.lowercased(), word)
+        }
+        XCTAssertEqual(assistant.swipeWords(line("gaveli", keys), keys: keys).first, "Gaveli")
+    }
+
+    func testFirstSwipesAreQuick() async {
+        let assistant = makeAssistant()
+        await assistant.warmUpSwiping()
+        let started = Date()
+        let words = ["hello", "tomorrow", "keyboard", "probably", "nothing", "garden"]
+        for word in words { _ = assistant.swipeWords(line(word, keys), keys: keys) }
+        let each = Date().timeIntervalSince(started) / Double(words.count)
+        print("swipe seconds each:", each)
+        XCTAssertLessThan(each, 0.5)
+    }
+
+    func testSwipedWordsGetSpacesAndDeleteAtOnce() {
+        let field = Field(), assistant = makeAssistant()
+        assistant.swipe(["hello", "help"], into: field)
+        assistant.swipe(["there", "three"], into: field)
+        XCTAssertEqual(field.textBefore, "hello there")
+        XCTAssertEqual(assistant.currentSuggestions(field).map(\.text), ["there", "three"])
+        assistant.delete(.character, in: field)
+        XCTAssertEqual(field.textBefore, "hello ")
+        assistant.swipe(["there", "three"], into: field)
+        assistant.pick(assistant.currentSuggestions(field)[1], in: field)
+        XCTAssertEqual(field.textBefore, "hello three ")
+        assistant.swipe(["cats"], into: field)
+        assistant.type(".", into: field)
+        XCTAssertEqual(field.textBefore, "hello three cats.")
+        assistant.swipe(["So"], into: field)
+        assistant.type("i", into: field)
+        XCTAssertEqual(field.textBefore, "hello three cats. So i")
+    }
 }

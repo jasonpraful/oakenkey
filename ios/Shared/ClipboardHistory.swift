@@ -5,7 +5,8 @@ import UIKit
 ///
 /// iOS does not tell a keyboard about copies made while it is closed, and may ask
 /// the user before text copied in another app is read. So the system clipboard is
-/// only read when the user taps Paste or opens the history, never on its own.
+/// only read on a tap of Paste, unless the user chose to save from all apps. Then
+/// it is read when the keyboard opens and while it stays open.
 @MainActor
 final class ClipboardHistory: ObservableObject {
     struct Item: Codable, Identifiable, Equatable {
@@ -16,6 +17,20 @@ final class ClipboardHistory: ObservableObject {
         var source: Source
         var date: Date
         var isPinned = false
+    }
+
+    /// What is saved.
+    enum Scope: String, CaseIterable, Identifiable {
+        case off, dictations, everything
+
+        var id: Self { self }
+        var name: String {
+            switch self {
+            case .off: return "Off"
+            case .dictations: return "Dictations Only"
+            case .everything: return "All Apps"
+            }
+        }
     }
 
     static let maxUnpinned = 20
@@ -34,12 +49,14 @@ final class ClipboardHistory: ObservableObject {
     )
 
     @Published private(set) var items: [Item] = []
-    @Published var isEnabled: Bool {
+    @Published var scope: Scope {
         didSet {
-            defaults.set(isEnabled, forKey: Keys.enabled)
-            if !isEnabled { clear() }
+            defaults.set(scope.rawValue, forKey: Keys.scope)
+            if scope == .off { clear() }
         }
     }
+
+    var isEnabled: Bool { scope != .off }
 
     /// How long an item that is not pinned is kept. Shortening it deletes at once.
     @Published var lifetime: TimeInterval {
@@ -59,6 +76,9 @@ final class ClipboardHistory: ObservableObject {
 
     private enum Keys {
         static let lifetime = "oakenkey.clipboardLifetime"
+        static let scope = "oakenkey.clipboardScope"
+        static let triedChange = "oakenkey.triedPasteboardChange"
+        /// From before there was a choice. Only read.
         static let enabled = "oakenkey.clipboardHistoryEnabled"
         static let seenChange = "oakenkey.seenPasteboardChange"
     }
@@ -82,7 +102,7 @@ final class ClipboardHistory: ObservableObject {
         self.defaults = defaults
         self.pasteboard = pasteboard
         self.now = now
-        self.isEnabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        self.scope = Self.storedScope(defaults)
         self.lifetime = Self.storedLifetime(defaults)
         reload()
     }
@@ -90,8 +110,8 @@ final class ClipboardHistory: ObservableObject {
     /// The app and the keyboard are separate processes, so each rereads the file
     /// before showing or changing it.
     func reload() {
-        let enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
-        if enabled != isEnabled { isEnabled = enabled }
+        let storedScope = Self.storedScope(defaults)
+        if storedScope != scope { scope = storedScope }
         let storedLifetime = Self.storedLifetime(defaults)
         if storedLifetime != lifetime { lifetime = storedLifetime }
         guard !isLocked else {
@@ -109,6 +129,11 @@ final class ClipboardHistory: ObservableObject {
            !items.contains(where: { $0.text == latestText }) {
             self.latestText = nil
         }
+    }
+
+    private static func storedScope(_ defaults: UserDefaults) -> Scope {
+        if let scope = defaults.string(forKey: Keys.scope).flatMap(Scope.init) { return scope }
+        return defaults.object(forKey: Keys.enabled) as? Bool == false ? .off : .dictations
     }
 
     private static func storedLifetime(_ defaults: UserDefaults) -> TimeInterval {
@@ -155,7 +180,8 @@ final class ClipboardHistory: ObservableObject {
     func textToPaste() -> String? {
         guard !isLocked else { return nil }
         reload()
-        if hasNewCopy, isConcealed { return pasteboard.string }
+        // A copy that is not kept stays unseen, so Paste goes on offering it.
+        if hasNewCopy, pasteboard.hasStrings, scope != .everything || isConcealed { return pasteboard.string }
         importNewCopy()
         if let latestText { return latestText }
         if let newest = items.max(by: { $0.date < $1.date }) { return newest.text }
@@ -204,10 +230,26 @@ final class ClipboardHistory: ObservableObject {
         ])
     }
 
+    /// Saves a new copy without being asked. Call while the keyboard is open. Each
+    /// copy is tried once, so someone who says no to iOS is not asked again.
+    func importQuietly() async {
+        guard scope == .everything, !isLocked else { return }
+        let pasteboard = pasteboard
+        let seen = [Keys.seenChange, Keys.triedChange].map { defaults.object(forKey: $0) as? Int }
+        let changeCount = await Task.detached { pasteboard.changeCount }.value
+        guard !seen.contains(changeCount) else { return }
+        defaults.set(changeCount, forKey: Keys.triedChange)
+        guard !isConcealed else { return }
+        // iOS can hold this up while it asks the user.
+        let text = await Task.detached { pasteboard.hasStrings ? pasteboard.string : nil }.value
+        guard let text, pasteboard.changeCount == changeCount, scope == .everything, !isLocked else { return }
+        keep(text)
+    }
+
     /// Adds text copied elsewhere since the last look.
     func importNewCopy() {
         // A concealed copy stays unseen, so Paste still offers it without keeping it.
-        guard hasNewCopy, !isLocked, !isConcealed else { return }
+        guard scope == .everything, hasNewCopy, !isLocked, !isConcealed else { return }
         guard pasteboard.hasStrings else {
             // An image or file was copied. There is no text to offer from it.
             markPasteboardSeen()
@@ -216,6 +258,10 @@ final class ClipboardHistory: ObservableObject {
         // nil means the user declined the system prompt. Leave it unseen so the
         // next tap can ask again.
         guard let text = pasteboard.string else { return }
+        keep(text)
+    }
+
+    private func keep(_ text: String) {
         markPasteboardSeen()
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         latestText = text

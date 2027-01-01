@@ -56,6 +56,8 @@ Terms: https://jasonpraful.github.io/oakenkey/terms.html
 
 ## Review notes
 
+For the first update after 1.0.0 (7), add: the audio background mode is only for Picture in Picture. Choose Clipboard, Save, All Apps to see it: a silent film shows how to change one iOS setting and stays on screen over Settings. The app does not record in the background.
+
 Oakenkey Dictation Keyboard is a keyboard extension. Please:
 
 1. Install the app and open it once. Agree to the installer terms, including the indemnity and no-liability statement.

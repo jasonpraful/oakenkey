@@ -52,6 +52,22 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(spaceHaptics.rawValue, forKey: Keys.spaceHaptics) }
     }
 
+    @Published var dictationStyle: DictationStyle {
+        didSet { sharedDefaults.set(dictationStyle.rawValue, forKey: Keys.dictationStyle) }
+    }
+
+    @Published var showsSuggestions: Bool {
+        didSet { sharedDefaults.set(showsSuggestions, forKey: Keys.showsSuggestions) }
+    }
+
+    @Published var usesTextReplacements: Bool {
+        didSet { sharedDefaults.set(usesTextReplacements, forKey: Keys.usesTextReplacements) }
+    }
+
+    @Published var swipesToType: Bool {
+        didSet { sharedDefaults.set(swipesToType, forKey: Keys.swipesToType) }
+    }
+
     @Published private(set) var lastDetectedLanguage: String?
 
     private enum Keys {
@@ -63,6 +79,10 @@ final class ModelStore: NSObject, ObservableObject {
         static let autocorrects = "oakenkey.autocorrects"
         static let autocapitalizes = "oakenkey.autocapitalizes"
         static let fullStopShortcut = "oakenkey.fullStopShortcut"
+        static let dictationStyle = "oakenkey.dictationStyle"
+        static let showsSuggestions = "oakenkey.showsSuggestions"
+        static let usesTextReplacements = "oakenkey.usesTextReplacements"
+        static let swipesToType = "oakenkey.swipesToType"
         static let keyHaptics = "oakenkey.keyHaptics"
         static let spaceHaptics = "oakenkey.spaceHaptics"
         static let lastDetectedLanguage = "tinyasr.lastDetectedLanguage"
@@ -88,6 +108,10 @@ final class ModelStore: NSObject, ObservableObject {
         self.autocorrects = defaults.object(forKey: Keys.autocorrects) as? Bool ?? true
         self.autocapitalizes = defaults.object(forKey: Keys.autocapitalizes) as? Bool ?? true
         self.fullStopShortcut = defaults.object(forKey: Keys.fullStopShortcut) as? Bool ?? true
+        self.dictationStyle = Self.style(defaults)
+        self.showsSuggestions = defaults.object(forKey: Keys.showsSuggestions) as? Bool ?? true
+        self.usesTextReplacements = defaults.object(forKey: Keys.usesTextReplacements) as? Bool ?? true
+        self.swipesToType = defaults.object(forKey: Keys.swipesToType) as? Bool ?? true
         self.keyHaptics = Self.strength(defaults, Keys.keyHaptics, default: .light)
         self.spaceHaptics = Self.strength(defaults, Keys.spaceHaptics, default: .medium)
         self.lastDetectedLanguage = defaults.string(forKey: Keys.lastDetectedLanguage)
@@ -106,8 +130,16 @@ final class ModelStore: NSObject, ObservableObject {
         fullStopShortcut = flag(Keys.fullStopShortcut, default: true)
         autocapitalizes = flag(Keys.autocapitalizes, default: true)
         autocorrects = flag(Keys.autocorrects, default: true)
+        dictationStyle = Self.style(sharedDefaults)
+        showsSuggestions = flag(Keys.showsSuggestions, default: true)
+        usesTextReplacements = flag(Keys.usesTextReplacements, default: true)
+        swipesToType = flag(Keys.swipesToType, default: true)
         keyHaptics = Self.strength(sharedDefaults, Keys.keyHaptics, default: .light)
         spaceHaptics = Self.strength(sharedDefaults, Keys.spaceHaptics, default: .medium)
+    }
+
+    private static func style(_ defaults: UserDefaults) -> DictationStyle {
+        defaults.string(forKey: Keys.dictationStyle).flatMap(DictationStyle.init) ?? .formal
     }
 
     private static func strength(_ defaults: UserDefaults, _ key: String, default value: HapticStrength) -> HapticStrength {

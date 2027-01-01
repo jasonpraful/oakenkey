@@ -30,6 +30,35 @@ final class Autocorrect {
 
     func forget() { cache = [:] }
 
+    private var beginnings: [String: [String]] = [:]
+
+    /// Likely words for a beginning, best first, for swipe typing.
+    func words(beginningWith prefix: String) -> [String] {
+        if let known = beginnings[prefix] { return known }
+        guard let language = languages.first else { return [] }
+        let range = NSRange(location: 0, length: prefix.utf16.count)
+        let found = checker.completions(forPartialWordRange: range, in: prefix, language: language) ?? []
+        // Every letter begins some word. Nothing means the dictionary is still loading.
+        if found.isEmpty, prefix.count == 1 { return [] }
+        if beginnings.count > 3_000 { beginnings = [:] }
+        beginnings[prefix] = found
+        return found
+    }
+
+    /// The first lookup in a process can take most of a second while iOS loads the
+    /// dictionary. Done early and elsewhere, so no swipe has to wait for it.
+    func warmUp() async {
+        guard let language = languages.first else { return }
+        await Task.detached(priority: .utility) {
+            let checker = UITextChecker()
+            for _ in 0..<10 {
+                let range = NSRange(location: 0, length: 1)
+                if checker.completions(forPartialWordRange: range, in: "t", language: language)?.isEmpty == false { return }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }.value
+    }
+
     /// `own` are words the user added. They are always right as written.
     func check(_ word: String, own: [String] = []) -> Result {
         if let known = cache[word] { return known }

@@ -110,8 +110,7 @@ final class ClipboardHistory: ObservableObject {
     /// The app and the keyboard are separate processes, so each rereads the file
     /// before showing or changing it.
     func reload() {
-        let storedScope = Self.storedScope(defaults)
-        if storedScope != scope { scope = storedScope }
+        adoptStoredScope()
         let storedLifetime = Self.storedLifetime(defaults)
         if storedLifetime != lifetime { lifetime = storedLifetime }
         guard !isLocked else {
@@ -129,6 +128,13 @@ final class ClipboardHistory: ObservableObject {
            !items.contains(where: { $0.text == latestText }) {
             self.latestText = nil
         }
+    }
+
+    /// The choice can change in the app while the keyboard is open. Call before
+    /// reading or saving anything, so an old choice is never acted on.
+    private func adoptStoredScope() {
+        let stored = Self.storedScope(defaults)
+        if stored != scope { scope = stored }
     }
 
     private static func storedScope(_ defaults: UserDefaults) -> Scope {
@@ -233,6 +239,7 @@ final class ClipboardHistory: ObservableObject {
     /// Saves a new copy without being asked. Call while the keyboard is open. Each
     /// copy is tried once, so someone who says no to iOS is not asked again.
     func importQuietly() async {
+        adoptStoredScope()
         guard scope == .everything, !isLocked else { return }
         let pasteboard = pasteboard
         let seen = [Keys.seenChange, Keys.triedChange].map { defaults.object(forKey: $0) as? Int }
@@ -240,8 +247,11 @@ final class ClipboardHistory: ObservableObject {
         guard !seen.contains(changeCount) else { return }
         defaults.set(changeCount, forKey: Keys.triedChange)
         guard !isConcealed else { return }
+        adoptStoredScope()
+        guard scope == .everything else { return }
         // iOS can hold this up while it asks the user.
         let text = await Task.detached { pasteboard.hasStrings ? pasteboard.string : nil }.value
+        adoptStoredScope()
         guard let text, pasteboard.changeCount == changeCount, scope == .everything, !isLocked else { return }
         keep(text)
     }
@@ -249,6 +259,7 @@ final class ClipboardHistory: ObservableObject {
     /// Adds text copied elsewhere since the last look.
     func importNewCopy() {
         // A concealed copy stays unseen, so Paste still offers it without keeping it.
+        adoptStoredScope()
         guard scope == .everything, hasNewCopy, !isLocked, !isConcealed else { return }
         guard pasteboard.hasStrings else {
             // An image or file was copied. There is no text to offer from it.
@@ -294,6 +305,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func add(_ text: String, source: Item.Source) {
+        adoptStoredScope()
         guard isEnabled, text.count <= Self.maxCharacters else { return }
         update { items in
             if let index = items.firstIndex(where: { $0.text == text }) {

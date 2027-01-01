@@ -229,4 +229,18 @@ final class ClipboardHistoryTests: XCTestCase {
         defaults.set(false, forKey: "oakenkey.clipboardHistoryEnabled")
         XCTAssertEqual(makeHistory().scope, .off)
     }
+
+    func testChoiceMadeInTheAppReachesAnOpenKeyboardAtOnce() async {
+        let app = makeFullHistory(), keyboard = makeHistory()
+        XCTAssertEqual(keyboard.scope, .everything)
+        app.scope = .dictations
+        pasteboard.string = "private copy"
+        await keyboard.importQuietly()
+        keyboard.importNewCopy()
+        XCTAssertTrue(keyboard.items.isEmpty)
+        app.scope = .off
+        keyboard.recordDictation("not kept", alsoCopy: false)
+        XCTAssertTrue(keyboard.items.isEmpty)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+    }
 }

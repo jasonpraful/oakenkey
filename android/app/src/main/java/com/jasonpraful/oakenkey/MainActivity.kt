@@ -54,6 +54,7 @@ fun OakenkeyAndroidApp(store: ModelStore) {
     var query by remember { mutableStateOf("") }
     var scratchpad by remember { mutableStateOf("") }
     var autoCopy by remember { mutableStateOf(store.autoCopyToClipboard) }
+    var cleanupTranscripts by remember { mutableStateOf(store.cleanupTranscripts) }
     var confirmDownloadAll by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     val downloaded by store.downloadedIDs.collectAsState()
@@ -171,6 +172,19 @@ fun OakenkeyAndroidApp(store: ModelStore) {
                             onCheckedChange = {
                                 autoCopy = it
                                 store.autoCopyToClipboard = it
+                            }
+                        )
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Clean Up Transcript") },
+                    supportingContent = { Text("Optional on-device cleanup after dictation") },
+                    trailingContent = {
+                        Switch(
+                            checked = cleanupTranscripts,
+                            onCheckedChange = {
+                                cleanupTranscripts = it
+                                store.cleanupTranscripts = it
                             }
                         )
                     }

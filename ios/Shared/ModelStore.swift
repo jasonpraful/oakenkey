@@ -23,12 +23,17 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(autoCopyToClipboard, forKey: Keys.autoCopyToClipboard) }
     }
 
+    @Published var cleanupTranscripts: Bool {
+        didSet { sharedDefaults.set(cleanupTranscripts, forKey: Keys.cleanupTranscripts) }
+    }
+
     @Published private(set) var lastDetectedLanguage: String?
 
     private enum Keys {
         static let selectedLanguage = "tinyasr.selectedLanguage"
         static let autoDetectEnabled = "tinyasr.autoDetectEnabled"
         static let autoCopyToClipboard = "tinyasr.autoCopyToClipboard"
+        static let cleanupTranscripts = "tinyasr.cleanupTranscripts"
         static let lastDetectedLanguage = "tinyasr.lastDetectedLanguage"
     }
 
@@ -47,6 +52,7 @@ final class ModelStore: NSObject, ObservableObject {
         self.selectedLanguage = defaults.string(forKey: Keys.selectedLanguage) ?? "auto"
         self.autoDetectEnabled = defaults.object(forKey: Keys.autoDetectEnabled) as? Bool ?? true
         self.autoCopyToClipboard = defaults.object(forKey: Keys.autoCopyToClipboard) as? Bool ?? true
+        self.cleanupTranscripts = defaults.object(forKey: Keys.cleanupTranscripts) as? Bool ?? false
         self.lastDetectedLanguage = defaults.string(forKey: Keys.lastDetectedLanguage)
         super.init()
         refreshDownloadedPacks()

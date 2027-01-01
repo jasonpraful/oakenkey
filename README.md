@@ -18,8 +18,10 @@ Oakenkey types letters, numbers, and punctuation, and it can turn speech into te
 
 ## Features
 
-- On iOS, type with a QWERTY keyboard, numbers, and symbols
+- On iOS, type with a QWERTY keyboard, numbers, symbols, and emoji search
 - Hold or tap the mic to dictate
+- Say a name plus emoji, such as “smiley emoji”, to insert that emoji
+- Optionally clean up a transcript on the device after dictation
 - Insert the transcript into the current text field
 - Switch back to the system keyboard, or hide the keyboard
 - Download only the language packs you need

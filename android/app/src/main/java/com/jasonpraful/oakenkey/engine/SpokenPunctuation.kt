@@ -85,6 +85,7 @@ object SpokenPunctuation {
         result = replaceIsolatedQuotes(result)
         for ((pattern, replacement) in trailingMarks) result = replaceCommand(result, pattern, replacement, true)
         result = formatEmails(result)
+        result = EmojiCatalog.replaceSpokenCommands(result)
         result = tidy(result)
         return closeUnmatchedQuotes(result)
     }

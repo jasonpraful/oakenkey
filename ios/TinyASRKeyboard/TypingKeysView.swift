@@ -4,12 +4,15 @@ struct TypingKeysView: View {
     let onInsertText: (String) -> Void
     let onBackspace: () -> Void
     let onReturn: () -> Void
+    var startOnEmoji: Bool = false
+    var onLeaveEmoji: (() -> Void)? = nil
+    var onEmojiChange: (Bool) -> Void = { _ in }
 
     @State private var page: Page = .letters
     @State private var shift: ShiftState = .off
 
     private enum Page {
-        case letters, numbers, symbols
+        case letters, numbers, symbols, emoji
     }
 
     private enum ShiftState {
@@ -17,38 +20,73 @@ struct TypingKeysView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 6) {
-                    ForEach(row, id: \.self) { key in
-                        keyButton(key)
+        Group {
+            if page == .emoji {
+                EmojiKeysView(
+                    onInsertText: onInsertText,
+                    onBackspace: onBackspace,
+                    onReturnToLetters: {
+                        if let onLeaveEmoji {
+                            onLeaveEmoji()
+                        } else {
+                            page = .letters
+                        }
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: 6) {
+                            ForEach(row, id: \.self) { key in
+                                keyButton(key)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        Button(page == .letters ? "123" : "ABC") {
+                            page = page == .letters ? .numbers : .letters
+                        }
+                        .buttonStyle(KeyButtonStyle(wide: true))
+
+                        if page == .numbers {
+                            Button("#+=") { page = .symbols }
+                                .buttonStyle(KeyButtonStyle(wide: true))
+                        } else if page == .symbols {
+                            Button("123") { page = .numbers }
+                                .buttonStyle(KeyButtonStyle(wide: true))
+                        }
+
+                        Button {
+                            page = .emoji
+                        } label: {
+                            Image(systemName: "face.smiling")
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                        }
+                        .buttonStyle(KeyButtonStyle(wide: true))
+                        .accessibilityLabel("Emoji")
+
+                        Button("space") { onInsertText(" ") }
+                            .buttonStyle(KeyButtonStyle(wide: true))
+                            .frame(maxWidth: .infinity)
+
+                        Button("return") { onReturn() }
+                            .buttonStyle(KeyButtonStyle(wide: true))
                     }
                 }
-            }
-
-            HStack(spacing: 6) {
-                Button(page == .letters ? "123" : "ABC") {
-                    page = page == .letters ? .numbers : .letters
-                }
-                .buttonStyle(KeyButtonStyle(wide: true))
-
-                if page == .numbers {
-                    Button("#+=") { page = .symbols }
-                        .buttonStyle(KeyButtonStyle(wide: true))
-                } else if page == .symbols {
-                    Button("123") { page = .numbers }
-                        .buttonStyle(KeyButtonStyle(wide: true))
-                }
-
-                Button("space") { onInsertText(" ") }
-                    .buttonStyle(KeyButtonStyle(wide: true))
-                    .frame(maxWidth: .infinity)
-
-                Button("return") { onReturn() }
-                    .buttonStyle(KeyButtonStyle(wide: true))
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
-        .padding(.horizontal, 6)
+        .onAppear {
+            if startOnEmoji { page = .emoji }
+            onEmojiChange(page == .emoji)
+        }
+        .onChange(of: page) { _, newPage in
+            onEmojiChange(newPage == .emoji)
+        }
     }
 
     private var rows: [[String]] {
@@ -71,6 +109,8 @@ struct TypingKeysView: View {
                 ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"],
                 ["123", ".", ",", "?", "!", "'", "delete"],
             ]
+        case .emoji:
+            return []
         }
     }
 
@@ -127,7 +167,7 @@ private struct KeyButtonStyle: ButtonStyle {
             .padding(.horizontal, wide ? 8 : 0)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(emphasized ? Color(uiColor: .tertiarySystemFill) : Color(uiColor: .secondarySystemBackground))
+                    .fill(Color(uiColor: emphasized ? KeyboardChrome.keyFillEmphasized : KeyboardChrome.keyFill))
             )
             .opacity(configuration.isPressed ? 0.7 : 1)
     }

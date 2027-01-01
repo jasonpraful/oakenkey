@@ -23,10 +23,12 @@ struct HomeView: View {
     @State private var copiedBanner: Bool = false
     @State private var showKeyboardPreview: Bool = false
     @State private var previewKeyboardHeight: CGFloat = VoiceKeyboardView.compactHeight
+    @StateObject private var previewAccess = KeyboardAccessState(hasFullAccess: true)
     @FocusState private var scratchpadFocused: Bool
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     HStack {
@@ -78,7 +80,7 @@ struct HomeView: View {
                     Text("Typing works after you add the keyboard. Turn on Allow Full Access for dictation.")
                 }
 
-                Section("Dictation") {
+                Section {
                     Picker("Language", selection: $store.selectedLanguage) {
                         Text("Auto-Detect").tag("auto")
                         ForEach(availableLanguageCodes, id: \.self) { code in
@@ -88,12 +90,18 @@ struct HomeView: View {
 
                     Toggle("Auto-Detect Spoken Language", isOn: $store.autoDetectEnabled)
                     Toggle("Also Copy to Clipboard", isOn: $store.autoCopyToClipboard)
+                    Toggle("Clean Up Transcript", isOn: $store.cleanupTranscripts)
+                } header: {
+                    Text("Dictation")
+                } footer: {
+                    Text("Cleanup is optional and stays on this device. It removes filler words such as um and uh, and fixes capitalization after dictation. Saying a name plus emoji, such as smiley emoji, inserts that emoji.")
                 }
 
                 Section {
-                    TextField("Tap here, switch to Oakenkey, then type or hold the mic…", text: $scratchpadText, axis: .vertical)
+                    TextField("Tap here, switch to Oakenkey, then type or tap the mic…", text: $scratchpadText, axis: .vertical)
                         .lineLimit(1...8)
                         .focused($scratchpadFocused)
+                        .id("try-dictation-field")
 
                     if case .finalizing = engine.state {
                         HStack(spacing: 8) {
@@ -152,7 +160,19 @@ struct HomeView: View {
             .listStyle(.insetGrouped)
             .listSectionSpacing(.compact)
             .scrollDismissesKeyboard(.interactively)
-            .contentMargins(.bottom, 96, for: .scrollContent)
+            .contentMargins(.bottom, scratchpadFocused ? 280 : 96, for: .scrollContent)
+            .onChange(of: scratchpadFocused) { _, focused in
+                guard focused else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("try-dictation-field", anchor: .top)
+                    }
+                }
+            }
+            .onChange(of: scratchpadText) { _, _ in
+                guard scratchpadFocused else { return }
+                proxy.scrollTo("try-dictation-field", anchor: .top)
+            }
             .navigationTitle("Oakenkey")
             .background(EngineHostView(engine: engine).frame(width: 2, height: 2).opacity(0.02))
             .sheet(isPresented: $showKeyboardPreview) {
@@ -160,7 +180,7 @@ struct HomeView: View {
                     VStack(spacing: 0) {
                         Form {
                             Section("Live Transcript Output") {
-                                Text(scratchpadText.isEmpty ? "Tap or hold the mic below…" : scratchpadText)
+                                Text(scratchpadText.isEmpty ? "Tap the mic below…" : scratchpadText)
                                     .foregroundStyle(scratchpadText.isEmpty ? .secondary : .primary)
                             }
                         }
@@ -168,7 +188,7 @@ struct HomeView: View {
                         VoiceKeyboardView(
                             engine: engine,
                             store: store,
-                            hasFullAccess: { true },
+                            access: previewAccess,
                             onSwitchToNativeKeyboard: { showKeyboardPreview = false },
                             onDismissKeyboard: { showKeyboardPreview = false },
                             onBackspace: {
@@ -187,7 +207,7 @@ struct HomeView: View {
                         )
                         .frame(height: previewKeyboardHeight)
                         .animation(.easeInOut(duration: 0.2), value: previewKeyboardHeight)
-                        .background(Color(uiColor: .secondarySystemBackground))
+                        .background(Color(uiColor: KeyboardChrome.fill))
                     }
                     .navigationTitle("Keyboard Preview")
                     .navigationBarTitleDisplayMode(.inline)
@@ -232,6 +252,7 @@ struct HomeView: View {
             .onChange(of: engine.sessionText) { _, text in
                 guard capturingDictation, !text.isEmpty else { return }
                 applySessionText(text)
+            }
             }
         }
     }

@@ -232,7 +232,7 @@ class TinyASREngine(
             }
 
             fun commitResult(result: DecodeResult) {
-                onCommit(SpokenPunctuation.apply(result.text, result.words, result.eou))
+                onCommit(DictationPostProcessor.apply(result.text, result.words, result.eou, store.cleanupTranscripts))
             }
 
             try {
@@ -247,7 +247,7 @@ class TinyASREngine(
                         val bytes = TinyASRNative.sessionPush(activeSession, chunk)
                         parseEvents(
                             bytes,
-                            onPartial = { onPartial(SpokenPunctuation.apply(it)) },
+                            onPartial = { onPartial(DictationPostProcessor.apply(it, store.cleanupTranscripts)) },
                             onCommit = { text, eventWords ->
                                 committed = if (committed.isEmpty()) text else "$committed $text"
                                 words.addAll(eventWords)
@@ -282,7 +282,7 @@ class TinyASREngine(
                                         for (chunkReplay in recorded) {
                                             parseEvents(
                                                 TinyASRNative.sessionPush(activeSession, chunkReplay),
-                                                onPartial = { onPartial(SpokenPunctuation.apply(it)) },
+                                                onPartial = { onPartial(DictationPostProcessor.apply(it, store.cleanupTranscripts)) },
                                                 onCommit = { text, eventWords ->
                                                     committed = if (committed.isEmpty()) text else "$committed $text"
                                                     words.addAll(eventWords)
@@ -327,7 +327,7 @@ class TinyASREngine(
                 sessionHandle = 0L
                 parseEvents(
                     finalBytes,
-                    onPartial = { onPartial(SpokenPunctuation.apply(it)) },
+                    onPartial = { onPartial(DictationPostProcessor.apply(it, store.cleanupTranscripts)) },
                     onCommit = { text, eventWords ->
                         committed = if (committed.isEmpty()) text else "$committed $text"
                         words.addAll(eventWords)

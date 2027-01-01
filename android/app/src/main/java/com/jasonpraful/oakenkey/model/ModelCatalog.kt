@@ -58,6 +58,10 @@ class ModelStore(private val context: Context) {
         get() = prefs.getBoolean("auto_copy", true)
         set(value) = prefs.edit().putBoolean("auto_copy", value).apply()
 
+    var cleanupTranscripts: Boolean
+        get() = prefs.getBoolean("cleanup_transcripts", false)
+        set(value) = prefs.edit().putBoolean("cleanup_transcripts", value).apply()
+
     var lastDetectedLanguage: String?
         get() = prefs.getString("last_detected_lang", null)
         set(value) = prefs.edit().putString("last_detected_lang", value).apply()

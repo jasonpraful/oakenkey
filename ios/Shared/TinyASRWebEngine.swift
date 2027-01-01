@@ -1289,7 +1289,8 @@ extension TinyASRWebEngine {
           checkStillWanted();
         }
       }
-      log("info", "mic in use: " + stream.getAudioTracks()[0].label + (wanted ? ", chosen: " + wanted.name : ""));
+      // No names here. A headset is often called after its owner.
+      if (wanted) log("info", "chosen mic in use: " + (!!device && device.label === stream.getAudioTracks()[0].label));
       mediaStream = stream;
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") await audioCtx.resume();

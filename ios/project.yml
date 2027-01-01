@@ -25,6 +25,9 @@ targets:
       - path: TinyASRKeyboard/VoiceKeyboardView.swift
       - path: TinyASRKeyboard/TypingKeysView.swift
       - path: TinyASRKeyboard/EmojiKeysView.swift
+      - path: TinyASRKeyboard/ClipboardPasteView.swift
+      - path: TinyASRKeyboard/OakKey.swift
+      - path: TinyASRKeyboard/OakHaptics.swift
       - path: ../shared/catalog.json
         buildPhase: resources
       - path: ../shared/assets
@@ -70,3 +73,26 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Shared/TinyASR.entitlements
         APPLICATION_EXTENSION_API_ONLY: true
         OTHER_LDFLAGS: "-lz"
+
+  OakenkeyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: TinyASRApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasonpraful.oakenkey.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Oakenkey.app/Oakenkey"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  TinyASRApp:
+    build:
+      targets:
+        TinyASRApp: all
+        OakenkeyTests: [test]
+    test:
+      targets: [OakenkeyTests]

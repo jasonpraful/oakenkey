@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -30,6 +32,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = ModelStore(this)
+        store.clipboardHistory.removeExpired()
         setContent {
             val dark = isSystemInDarkTheme()
             val scheme = when {
@@ -55,6 +58,8 @@ fun OakenkeyAndroidApp(store: ModelStore) {
     var scratchpad by remember { mutableStateOf("") }
     var autoCopy by remember { mutableStateOf(store.autoCopyToClipboard) }
     var cleanupTranscripts by remember { mutableStateOf(store.cleanupTranscripts) }
+    var formatLists by remember { mutableStateOf(store.formatLists) }
+    var clipboardHistory by remember { mutableStateOf(store.clipboardHistoryEnabled) }
     var confirmDownloadAll by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     val downloaded by store.downloadedIDs.collectAsState()
@@ -127,8 +132,9 @@ fun OakenkeyAndroidApp(store: ModelStore) {
             Column(
                 modifier = Modifier
                     .padding(padding)
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp)
-                    .fillMaxSize(),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ListItem(
@@ -185,6 +191,33 @@ fun OakenkeyAndroidApp(store: ModelStore) {
                             onCheckedChange = {
                                 cleanupTranscripts = it
                                 store.cleanupTranscripts = it
+                            }
+                        )
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Format Spoken Lists") },
+                    supportingContent = { Text("“One, buy milk, two, call the bank” becomes a numbered list") },
+                    trailingContent = {
+                        Switch(
+                            checked = formatLists,
+                            onCheckedChange = {
+                                formatLists = it
+                                store.formatLists = it
+                            }
+                        )
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Clipboard History") },
+                    supportingContent = { Text("Touch and hold Paste to see it. Kept on this device for 24 hours, or longer if pinned. Turning this off deletes it.") },
+                    trailingContent = {
+                        Switch(
+                            checked = clipboardHistory,
+                            onCheckedChange = {
+                                clipboardHistory = it
+                                store.clipboardHistoryEnabled = it
+                                if (!it) store.clipboardHistory.clear()
                             }
                         )
                     }

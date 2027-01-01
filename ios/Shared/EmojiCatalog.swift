@@ -254,6 +254,8 @@ enum EmojiCatalog {
         ("kiss", "😘"),
         ("sad", "😢"),
         ("cry", "😢"),
+        ("crying", "😢"),
+        ("sobbing", "😭"),
         ("angry", "😡"),
         ("ok", "👌"),
         ("okay", "👌"),

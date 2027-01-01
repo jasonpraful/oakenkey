@@ -1,70 +1,71 @@
 import SwiftUI
 
+/// Emoji in the same space as the letters. The search text lives in the
+/// keyboard, because the oak key types spaces into it while searching.
 struct EmojiKeysView: View {
+    @Binding var query: String
+    @Binding var isSearching: Bool
     let onInsertText: (String) -> Void
     let onBackspace: () -> Void
-    let onReturnToLetters: () -> Void
 
-    @State private var query = ""
-    @State private var isSearching = false
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 8)
-    private let resultRowHeight: CGFloat = 40
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 8)
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Button(action: onReturnToLetters) {
-                    Text("ABC")
-                        .font(.footnote.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 32)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button {
                     isSearching.toggle()
                     if !isSearching { query = "" }
                 } label: {
-                    HStack {
+                    HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                        Text(query.isEmpty ? "Search emoji" : query)
-                            .lineLimit(1)
+                        Text(query.isEmpty ? "Search emoji" : query).lineLimit(1)
                         Spacer(minLength: 0)
+                        if isSearching { Image(systemName: "xmark") }
                     }
-                    .font(.footnote)
-                    .foregroundStyle(query.isEmpty ? .secondary : .primary)
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color(uiColor: query.isEmpty ? KeyboardChrome.inkSecondary : KeyboardChrome.ink))
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(uiColor: .tertiarySystemFill))
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(uiColor: KeyboardChrome.keyFill))
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Search emoji")
+                .accessibilityLabel(isSearching ? "Close emoji search" : "Search emoji")
+
+                Button {
+                    if isSearching, !query.isEmpty { query.removeLast() } else { onBackspace() }
+                } label: {
+                    Image(systemName: "delete.left")
+                }
+                .buttonStyle(StripButtonStyle())
+                .accessibilityLabel("Delete")
             }
 
-            if isSearching {
-                searchResults
-                searchKeyboard
-            } else {
-                emojiGrid
-                bottomRow(insertsSpace: true)
+            Group {
+                if isSearching {
+                    VStack(spacing: 5) {
+                        searchResults
+                        searchKeyboard
+                    }
+                } else {
+                    emojiGrid
+                }
             }
+            .frame(height: KeyboardMetrics.contentHeight)
         }
-        .padding(.horizontal, 6)
     }
 
     private var emojiGrid: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(results) { item in
-                    emojiButton(item, size: 26, width: nil, height: 36)
+                    emojiButton(item, width: nil, height: 46)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var searchResults: some View {
@@ -72,74 +73,45 @@ struct EmojiKeysView: View {
             if results.isEmpty {
                 Text("No emoji")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(uiColor: KeyboardChrome.inkSecondary))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 2) {
+                    LazyHStack(spacing: 2) {
                         ForEach(results) { item in
-                            emojiButton(item, size: 28, width: 40, height: resultRowHeight)
+                            emojiButton(item, width: 44, height: 40)
                         }
                     }
-                    .padding(.horizontal, 2)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: resultRowHeight)
-        .clipped()
+        .frame(height: 40)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Emoji results")
     }
 
     private var searchKeyboard: some View {
         VStack(spacing: 4) {
-            ForEach(Array(letterRows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 6) {
-                    ForEach(row, id: \.self) { key in
+            ForEach(["qwertyuiop", "asdfghjkl", "zxcvbnm"], id: \.self) { row in
+                HStack(spacing: KeyboardMetrics.keyGap) {
+                    ForEach(row.map(String.init), id: \.self) { key in
                         Button(key) { query.append(key) }
-                            .buttonStyle(EmojiSearchKeyStyle())
+                            .buttonStyle(KeyButtonStyle(height: 34))
                     }
                 }
             }
-            bottomRow(insertsSpace: false)
         }
     }
 
-    private func bottomRow(insertsSpace: Bool) -> some View {
-        HStack(spacing: 6) {
-            Button("space") {
-                if insertsSpace {
-                    onInsertText(" ")
-                } else {
-                    query.append(" ")
-                }
-            }
-            .buttonStyle(EmojiSearchKeyStyle(wide: true))
-            .frame(maxWidth: .infinity)
-
-            Button {
-                if insertsSpace || query.isEmpty {
-                    onBackspace()
-                } else {
-                    query.removeLast()
-                }
-            } label: {
-                Image(systemName: "delete.left")
-                    .frame(maxWidth: .infinity, minHeight: 34)
-            }
-            .buttonStyle(EmojiSearchKeyStyle(wide: true))
-        }
-    }
-
-    private func emojiButton(_ item: EmojiItem, size: CGFloat, width: CGFloat?, height: CGFloat) -> some View {
+    private func emojiButton(_ item: EmojiItem, width: CGFloat?, height: CGFloat) -> some View {
         Button {
             onInsertText(item.glyph)
         } label: {
             Text(item.glyph)
-                .font(.system(size: size))
+                .font(.system(size: 28))
                 .frame(width: width, height: height)
                 .frame(maxWidth: width == nil ? .infinity : nil)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.name)
@@ -147,29 +119,5 @@ struct EmojiKeysView: View {
 
     private var results: [EmojiItem] {
         EmojiCatalog.search(query)
-    }
-
-    private var letterRows: [[String]] {
-        [
-            ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-            ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
-            ["z", "x", "c", "v", "b", "n", "m"],
-        ]
-    }
-}
-
-private struct EmojiSearchKeyStyle: ButtonStyle {
-    var wide: Bool = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.medium))
-            .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
-            .padding(.horizontal, wide ? 8 : 0)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color(uiColor: .tertiarySystemFill))
-            )
-            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

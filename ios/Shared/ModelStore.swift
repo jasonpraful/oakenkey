@@ -27,6 +27,10 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(cleanupTranscripts, forKey: Keys.cleanupTranscripts) }
     }
 
+    @Published var formatLists: Bool {
+        didSet { sharedDefaults.set(formatLists, forKey: Keys.formatLists) }
+    }
+
     @Published private(set) var lastDetectedLanguage: String?
 
     private enum Keys {
@@ -34,6 +38,7 @@ final class ModelStore: NSObject, ObservableObject {
         static let autoDetectEnabled = "tinyasr.autoDetectEnabled"
         static let autoCopyToClipboard = "tinyasr.autoCopyToClipboard"
         static let cleanupTranscripts = "tinyasr.cleanupTranscripts"
+        static let formatLists = "tinyasr.formatLists"
         static let lastDetectedLanguage = "tinyasr.lastDetectedLanguage"
     }
 
@@ -53,9 +58,20 @@ final class ModelStore: NSObject, ObservableObject {
         self.autoDetectEnabled = defaults.object(forKey: Keys.autoDetectEnabled) as? Bool ?? true
         self.autoCopyToClipboard = defaults.object(forKey: Keys.autoCopyToClipboard) as? Bool ?? true
         self.cleanupTranscripts = defaults.object(forKey: Keys.cleanupTranscripts) as? Bool ?? false
+        self.formatLists = defaults.object(forKey: Keys.formatLists) as? Bool ?? true
         self.lastDetectedLanguage = defaults.string(forKey: Keys.lastDetectedLanguage)
         super.init()
         refreshDownloadedPacks()
+    }
+
+    /// The keyboard can stay alive while settings change in the app.
+    func reloadSettings() {
+        func flag(_ key: String, default value: Bool) -> Bool { sharedDefaults.object(forKey: key) as? Bool ?? value }
+        selectedLanguage = sharedDefaults.string(forKey: Keys.selectedLanguage) ?? "auto"
+        autoDetectEnabled = flag(Keys.autoDetectEnabled, default: true)
+        autoCopyToClipboard = flag(Keys.autoCopyToClipboard, default: true)
+        cleanupTranscripts = flag(Keys.cleanupTranscripts, default: false)
+        formatLists = flag(Keys.formatLists, default: true)
     }
 
     var modelsDirectory: URL {

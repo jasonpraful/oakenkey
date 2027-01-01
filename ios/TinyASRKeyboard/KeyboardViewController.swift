@@ -4,14 +4,16 @@ import UIKit
 final class KeyboardViewController: UIInputViewController {
     private let engine = TinyASRWebEngine(store: .shared)
     private let store = ModelStore.shared
+    private let history = ClipboardHistory.shared
     private let access = KeyboardAccessState(hasFullAccess: false)
+    private let backdrop = UIView()
     private var hostingController: UIHostingController<VoiceKeyboardView>?
     private var lastInsertedText: String = ""
     private var insertedLeadingSpace = false
     private var pendingTranscript: String?
+    /// The user threw this dictation away. The engine still sends its last words.
+    private var isDiscarding = false
     private var transcriptSyncScheduled = false
-    private var heightConstraint: NSLayoutConstraint?
-    private var currentKeyboardHeight: CGFloat = VoiceKeyboardView.compactHeight
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -26,17 +28,16 @@ final class KeyboardViewController: UIInputViewController {
             self?.replaceCurrentTranscript(fullText)
         }
         engine.onFinalizedText = { [weak self] fullText in
-            guard let self else { return }
+            guard let self, !self.isDiscarding else { return }
             self.replaceCurrentTranscript(fullText)
-            if self.store.autoCopyToClipboard, !fullText.isEmpty {
-                UIPasteboard.general.string = fullText
-            }
+            self.history.recordDictation(fullText, alsoCopy: self.store.autoCopyToClipboard)
         }
 
         let rootView = VoiceKeyboardView(
             engine: engine,
             store: store,
             access: access,
+            history: history,
             onSwitchToNativeKeyboard: { [weak self] in
                 self?.advanceToNextInputMode()
             },
@@ -52,13 +53,21 @@ final class KeyboardViewController: UIInputViewController {
             onReturn: { [weak self] in
                 self?.textDocumentProxy.insertText("\n")
             },
-            onCopyLast: { [weak self] in
-                guard let self, !self.lastInsertedText.isEmpty else { return false }
-                UIPasteboard.general.string = self.lastInsertedText
-                return true
+            onPasteText: { [weak self] text in
+                guard let self else { return }
+                self.textDocumentProxy.insertText(text)
+                // Undo now removes the paste rather than the dictation before it.
+                self.lastInsertedText = text
+                self.insertedLeadingSpace = false
             },
             onUndoLast: { [weak self] in
                 self?.undoLastInsertion()
+            },
+            onDiscard: { [weak self] in
+                guard let self else { return }
+                self.undoLastInsertion()
+                self.pendingTranscript = nil
+                self.isDiscarding = true
             },
             dictationContext: { [weak self] in
                 self?.textDocumentProxy.documentContextBeforeInput ?? ""
@@ -68,30 +77,26 @@ final class KeyboardViewController: UIInputViewController {
                 self.lastInsertedText = ""
                 self.insertedLeadingSpace = false
                 self.pendingTranscript = nil
+                self.isDiscarding = false
                 if self.hasFullAccess {
                     self.engine.mount(in: self.view)
                 }
-            },
-            onPreferredHeightChange: { [weak self] height in
-                self?.updateKeyboardHeight(height)
             }
         )
 
         let host = UIHostingController(rootView: rootView)
         host.sizingOptions = []
         host.safeAreaRegions = []
-        let keyboardFill = Self.keyboardFillColor
+        let keyboardFill = KeyboardChrome.fill
         host.view.backgroundColor = keyboardFill
-        host.view.isOpaque = true
+        host.view.isOpaque = false
         host.view.clipsToBounds = true
         view.backgroundColor = keyboardFill
         view.isOpaque = true
         view.clipsToBounds = false
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
-        let backdrop = UIView()
         backdrop.backgroundColor = keyboardFill
-        backdrop.isOpaque = true
         backdrop.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(backdrop)
         view.addSubview(host.view)
@@ -105,9 +110,8 @@ final class KeyboardViewController: UIInputViewController {
         ])
         host.didMove(toParent: self)
 
-        let height = view.heightAnchor.constraint(equalToConstant: VoiceKeyboardView.compactHeight)
+        let height = view.heightAnchor.constraint(equalToConstant: VoiceKeyboardView.height)
         height.priority = .required
-        heightConstraint = height
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -127,9 +131,10 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshAccess()
+        store.reloadSettings()
+        history.reload()
         store.refreshDownloadedPacks()
-        paintOpaqueKeyboardBackground()
-        updateKeyboardHeight(currentKeyboardHeight)
+        paintKeyboardBackground()
         if hasFullAccess {
             engine.mount(in: view)
         }
@@ -138,7 +143,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         refreshAccess()
-        paintOpaqueKeyboardBackground()
+        paintKeyboardBackground()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -146,38 +151,40 @@ final class KeyboardViewController: UIInputViewController {
         refreshAccess()
     }
 
-    private func paintOpaqueKeyboardBackground() {
-        let fill = Self.keyboardFillColor
+    private func updatePlacement() {
+        guard let screen = view.window?.screen else { return }
+        let placement = KeyboardPlacement(
+            keyboardWidth: view.bounds.width,
+            screenWidth: screen.bounds.width,
+            isPhone: traitCollection.userInterfaceIdiom == .phone
+        )
+        if access.placement != placement { access.placement = placement }
+    }
+
+    private func paintKeyboardBackground() {
+        // Inside a system panel the panel is the background.
+        let isFullWidth = access.placement == .fullWidth
+        let fill = isFullWidth ? KeyboardChrome.fill : .clear
+        backdrop.backgroundColor = fill
+        hostingController?.view.backgroundColor = fill
         view.backgroundColor = fill
-        view.isOpaque = true
+        view.isOpaque = isFullWidth
         view.superview?.backgroundColor = fill
-        view.superview?.isOpaque = true
+        view.superview?.isOpaque = isFullWidth
         view.superview?.clipsToBounds = false
         view.window?.backgroundColor = fill
-        view.window?.isOpaque = true
+        view.window?.isOpaque = isFullWidth
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        paintOpaqueKeyboardBackground()
-        if abs(view.bounds.height - currentKeyboardHeight) > 0.5 {
-            updateKeyboardHeight(currentKeyboardHeight)
-        }
+        updatePlacement()
+        paintKeyboardBackground()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        paintOpaqueKeyboardBackground()
-        hostingController?.view.backgroundColor = Self.keyboardFillColor
-    }
-
-    private static var keyboardFillColor: UIColor {
-        UIColor { trait in
-            if trait.userInterfaceStyle == .dark {
-                return UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)
-            }
-            return UIColor(red: 0.82, green: 0.84, blue: 0.86, alpha: 1)
-        }
+        paintKeyboardBackground()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -189,16 +196,8 @@ final class KeyboardViewController: UIInputViewController {
         access.hasFullAccess = hasFullAccess
     }
 
-    private func updateKeyboardHeight(_ height: CGFloat) {
-        currentKeyboardHeight = height
-        guard let heightConstraint, heightConstraint.constant != height else { return }
-        heightConstraint.constant = height
-        view.setNeedsLayout()
-        hostingController?.view.setNeedsLayout()
-        view.layoutIfNeeded()
-    }
-
     private func replaceCurrentTranscript(_ fullText: String) {
+        guard !isDiscarding else { return }
         pendingTranscript = fullText
         guard !transcriptSyncScheduled else { return }
         transcriptSyncScheduled = true

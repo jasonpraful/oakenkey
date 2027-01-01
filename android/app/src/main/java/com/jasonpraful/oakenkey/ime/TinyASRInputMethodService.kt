@@ -1,15 +1,20 @@
 package com.jasonpraful.oakenkey.ime
 
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.PersistableBundle
+import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.getSystemService
 import com.jasonpraful.oakenkey.engine.TinyASREngine
@@ -33,13 +38,24 @@ class TinyASRInputMethodService : InputMethodService() {
     private var isFinalizing = false
     private var pressDownTime = 0L
     private var lastInserted = ""
+    private var lastInsertedIsPrivate = false
+
+    /** The result arrives after the user may have moved on, so remember where dictation began. */
+    private var dictationIsPrivate = false
+    private var dictationField = 0
+    private var currentField = 0
+    private var currentFieldIdentity: List<Any?> = emptyList()
     private var statusView: TextView? = null
     private var micBtn: Button? = null
+    private var voicePanel: View? = null
+    private var historyPanel: LinearLayout? = null
+    private val onClipChanged = ClipboardManager.OnPrimaryClipChangedListener { rememberCopiedText() }
 
     override fun onCreate() {
         super.onCreate()
         store = ModelStore(this)
         engine = TinyASREngine(this, store)
+        getSystemService<ClipboardManager>()?.addPrimaryClipChangedListener(onClipChanged)
     }
 
     override fun onCreateInputView(): View {
@@ -115,7 +131,7 @@ class TinyASRInputMethodService : InputMethodService() {
             isAllCaps = false
             setOnClickListener {
                 if (lastInserted.isNotEmpty()) {
-                    copyToClipboard(lastInserted)
+                    copyToClipboard(lastInserted, sensitive = lastInsertedIsPrivate)
                     statusView.text = "Copied to clipboard"
                 }
             }
@@ -140,14 +156,151 @@ class TinyASRInputMethodService : InputMethodService() {
         bottomRow.addView(copyBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
         bottomRow.addView(backspaceBtn, LinearLayout.LayoutParams(dp(56), dp(48)))
 
+        val pasteBtn = Button(this).apply {
+            text = "Paste"
+            isAllCaps = false
+            setOnClickListener { pasteLatest() }
+            setOnLongClickListener {
+                showHistory()
+                true
+            }
+        }
+        bottomRow.addView(pasteBtn, 2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+
         root.addView(bottomRow)
-        return root
+
+        val history = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(16))
+            visibility = View.GONE
+        }
+        voicePanel = root
+        historyPanel = history
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(root)
+            addView(history, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(300)))
+        }
+    }
+
+    private fun pasteLatest() {
+        // Live text is still being replaced in the field while dictating.
+        if (isListening || isFinalizing || refuseWhileLocked()) return
+        val text = store.clipboardHistory.textToPaste() ?: primaryClipText()
+        if (text.isNullOrEmpty()) statusView?.text = "Nothing to paste" else paste(text)
+    }
+
+    /**
+     * The keyboard also opens over the lock screen, for example in a notification reply.
+     * Earlier dictations and copied text must not be readable there.
+     */
+    private fun refuseWhileLocked(): Boolean {
+        val locked = getSystemService<KeyguardManager>()?.isKeyguardLocked ?: false
+        if (locked) {
+            showVoicePanel()
+            statusView?.text = "Unlock your phone to paste"
+        }
+        return locked
+    }
+
+    private fun paste(text: String) {
+        if (refuseWhileLocked()) return
+        currentInputConnection?.commitText(text, 1)
+        showVoicePanel()
+    }
+
+    private fun showVoicePanel() {
+        historyPanel?.visibility = View.GONE
+        historyPanel?.removeAllViews()
+        voicePanel?.visibility = View.VISIBLE
+    }
+
+    private fun showHistory() {
+        if (isListening || isFinalizing || refuseWhileLocked()) return
+        val panel = historyPanel ?: return
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        fun textButton(label: String, onClick: (Button) -> Unit) = Button(this).apply {
+            text = label
+            isAllCaps = false
+            setOnClickListener { onClick(this) }
+        }
+        val items = store.clipboardHistory.items
+
+        panel.removeAllViews()
+        panel.addView(LinearLayout(this).apply {
+            addView(textButton("Back") { showVoicePanel() })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            if (items.isNotEmpty()) {
+                // The second tap confirms.
+                addView(textButton("Clear all") { button ->
+                    if (button.text == "Delete all?") {
+                        store.clipboardHistory.clear()
+                        showHistory()
+                    } else {
+                        button.text = "Delete all?"
+                    }
+                })
+            }
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (items.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = if (store.clipboardHistoryEnabled) {
+                    "Nothing here yet. Your dictations and copied text stay on this device for 24 hours."
+                } else {
+                    "Clipboard history is off. Turn it on in the Oakenkey app."
+                }
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setPadding(dp(16), dp(40), dp(16), dp(16))
+            })
+        }
+        for (item in items) {
+            list.addView(LinearLayout(this).apply {
+                addView(TextView(context).apply {
+                    text = item.text
+                    contentDescription = (if (item.fromDictation) "Dictation: " else "Copied: ") + item.text
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    minHeight = dp(48)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setOnClickListener { paste(item.text) }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(textButton(if (item.pinned) "Unpin" else "Pin") {
+                    store.clipboardHistory.togglePin(item)
+                    showHistory()
+                })
+                addView(textButton("Delete") {
+                    store.clipboardHistory.delete(item)
+                    showHistory()
+                })
+            })
+        }
+        panel.addView(ScrollView(this).apply { addView(list) })
+        voicePanel?.visibility = View.GONE
+        panel.visibility = View.VISIBLE
+    }
+
+    private fun primaryClipText(): String? =
+        getSystemService<ClipboardManager>()?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+
+    private fun rememberCopiedText() {
+        val clip = getSystemService<ClipboardManager>()?.primaryClip ?: return
+        // Password managers mark what they copy as sensitive. Never keep that.
+        val sensitive = clip.description.extras?.getBoolean(SENSITIVE_CLIP) ?: false
+        if (sensitive) {
+            store.clipboardHistory.supersede()
+        } else {
+            primaryClipText()?.let { store.clipboardHistory.record(it, fromDictation = false) }
+        }
     }
 
     private fun startDictation() {
         isListening = true
         isFinalizing = false
         lastInserted = ""
+        dictationIsPrivate = isPrivateField(currentInputEditorInfo)
+        dictationField = currentField
         micBtn?.text = "Listening… (Release or Tap to Stop)"
         statusView?.text = "Listening…"
         val context = currentInputConnection?.getTextBeforeCursor(400, 0)?.toString().orEmpty()
@@ -160,9 +313,9 @@ class TinyASRInputMethodService : InputMethodService() {
                 statusView?.post {
                     isListening = false
                     isFinalizing = false
-                    if (text.isNotEmpty()) replaceTranscript(text)
+                    val inserted = text.isNotEmpty() && replaceTranscript(text)
                     micBtn?.text = "Hold to Speak"
-                    statusView?.text = if (text.isNotEmpty()) "Inserted" else "Hold mic to speak"
+                    statusView?.text = if (inserted) "Inserted" else "Hold mic to speak"
                 }
             },
             onError = { err ->
@@ -185,8 +338,11 @@ class TinyASRInputMethodService : InputMethodService() {
         engine.stop()
     }
 
-    private fun replaceTranscript(text: String) {
-        val connection = currentInputConnection ?: return
+    private fun replaceTranscript(text: String): Boolean {
+        // Never type a password into whatever field came next.
+        val moved = dictationField != currentField || !isPrivateField(currentInputEditorInfo)
+        if (dictationIsPrivate && moved) return false
+        val connection = currentInputConnection ?: return false
         if (lastInserted.isNotEmpty()) {
             connection.deleteSurroundingText(lastInserted.length, 0)
         }
@@ -195,7 +351,25 @@ class TinyASRInputMethodService : InputMethodService() {
         val inserted = prefix + text
         connection.commitText(inserted, 1)
         lastInserted = inserted
+        lastInsertedIsPrivate = dictationIsPrivate || isPrivateField(currentInputEditorInfo)
+        if (lastInsertedIsPrivate) return true
+        store.clipboardHistory.record(text, fromDictation = true)
         if (store.autoCopyToClipboard) copyToClipboard(text)
+        return true
+    }
+
+    /** Password fields, and fields such as private browsing that ask keyboards not to learn. */
+    private fun isPrivateField(info: EditorInfo?): Boolean {
+        info ?: return false
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        return when (info.inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     private fun switchBackToNativeKeyboard() {
@@ -209,20 +383,45 @@ class TinyASRInputMethodService : InputMethodService() {
         }
     }
 
-    private fun copyToClipboard(text: String) {
-        getSystemService<ClipboardManager>()?.setPrimaryClip(
-            ClipData.newPlainText("Oakenkey Transcript", text)
-        )
+    private fun copyToClipboard(text: String, sensitive: Boolean = false) {
+        val clip = ClipData.newPlainText("Oakenkey Transcript", text)
+        if (sensitive) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE_CLIP, true) }
+        }
+        getSystemService<ClipboardManager>()?.setPrimaryClip(clip)
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        // Browsers can report a move between two fields on a page as a restart.
+        val identity = attribute?.run {
+            listOf(packageName, fieldId, fieldName, inputType, imeOptions, hintText?.toString(), label?.toString())
+        }.orEmpty()
+        if (!restarting || identity != currentFieldIdentity) currentField += 1
+        currentFieldIdentity = identity
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        store.clipboardHistory.removeExpired()
+        if (getSystemService<KeyguardManager>()?.isKeyguardLocked == true) showVoicePanel()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         if (isListening || isFinalizing) stopDictation()
+        showVoicePanel()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
+        getSystemService<ClipboardManager>()?.removePrimaryClipChangedListener(onClipChanged)
         engine.release()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        /** ClipDescription.EXTRA_IS_SENSITIVE, which is only defined from API 33. */
+        const val SENSITIVE_CLIP = "android.content.extra.IS_SENSITIVE"
     }
 }

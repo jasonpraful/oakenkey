@@ -42,6 +42,7 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     private var pendingStartAfterReady = false
     private var pendingContext: String = ""
     private var stopGeneration = 0
+    private var lastEngineMessageAt = Date.distantPast
     private var debugWavFed = false
     private var lastLevelAt = Date.distantPast
     private var levelDecayTask: Task<Void, Never>?
@@ -139,8 +140,13 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         let generation = stopGeneration
         evaluateJS("void window.tinyasrStop()", label: "tinyasrStop")
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(8))
-            guard self.stopGeneration == generation, self.state == .finalizing else { return }
+            // Give up only when the engine goes silent. After a long dictation it can
+            // still be catching up, and stopping it then would drop the last words.
+            self.lastEngineMessageAt = Date()
+            while Date().timeIntervalSince(self.lastEngineMessageAt) < 8 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard self.stopGeneration == generation, self.state == .finalizing else { return }
+            }
             self.publishLevel(0)
             self.livePartial = ""
             self.state = .ready
@@ -183,6 +189,8 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     }
 
     private func processDictation(_ text: String) -> String {
+        // Lists are only formed from the finished transcript. Live text arrives in
+        // fragments, so markers would appear and vanish while the user speaks.
         DictationPostProcessor.apply(text, cleanup: store.cleanupTranscripts)
     }
 
@@ -215,6 +223,9 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
                 mode: .measurement,
                 options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothHFP]
             )
+            // iOS mutes haptics while recording unless asked not to. The oak key
+            // still has to knock when it is locked or released.
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true)
             engineLog.info("Capture session active rate=\(session.sampleRate, privacy: .public)")
         } catch {
@@ -387,6 +398,7 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any],
               let type = body["type"] as? String else { return }
+        lastEngineMessageAt = Date()
 
         switch type {
         case "log":
@@ -463,7 +475,8 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
                 raw.isEmpty ? sessionText : raw,
                 words: SpokenPunctuation.words(from: body["words"]),
                 eouProbability: SpokenPunctuation.eouProbability(from: body["eou"]),
-                cleanup: store.cleanupTranscripts
+                cleanup: store.cleanupTranscripts,
+                formatLists: store.formatLists
             )
             let live = liveDisplayText()
             let finalText = Self.preservedTranscript(final: processed, live: live.isEmpty ? sessionText : live)
@@ -601,10 +614,13 @@ extension TinyASRWebEngine {
     let detecting = false;
     let heardSamples = 0;
     let lidStep = 0;
+    let lidNextAt = 0;
+    let lidAgreed = 0;
     let lidConfirmed = false;
     let lastEou = null;
     const LID_AT = [[1, 0.85], [2, 0.75], [5, 0.6], [10, 0.6], [20, 0.6]];
     const LID_MOVE = 0.4;
+    const LID_SURE = 0.9;
     let activeConfig = null;
     let resampleState = { t: 0, prev: 0, prevFiltered: 0 };
     let firstPcmLogged = false;
@@ -671,11 +687,20 @@ extension TinyASRWebEngine {
       });
     }
 
+    // Same engine and results. Relaxed SIMD runs the int4 layers much faster,
+    // but older WebKit versions cannot compile it.
+    async function fetchWasm() {
+      const relaxed = await fetchBytes("core", "tinyasr-relaxed.wasm").catch(() => null);
+      if (relaxed && WebAssembly.validate(relaxed)) return relaxed;
+      log("info", "relaxed SIMD unavailable, using the baseline engine");
+      return fetchBytes("core", "tinyasr.wasm");
+    }
+
     window.tinyasrBoot = async () => {
       log("info", "tinyasrBoot start");
       try {
         const [wasmBuf, vad, para, lid] = await Promise.all([
-          fetchBytes("core", "tinyasr.wasm"),
+          fetchWasm(),
           fetchBytes("core", "silero_vad.onnx"),
           fetchBytes("core", "tinypar.tpar"),
           fetchBytes("core", "tinylid.bin").catch(() => null),
@@ -753,7 +778,8 @@ extension TinyASRWebEngine {
       const l = allocCStr(lang);
       const err = ex.tinyasr_alloc(512);
       mem()[err] = 0;
-      // beam 0 = library default 4 for the full-context finish pass
+      // beam 0 = library default 4 for the full-context finish pass. Keep low_cpu
+      // at 0: it checks for sentence ends less often and can drop a whole sentence.
       const s = ex.tinyasr_session_new(loadedModelPtr, l[0], ex.tinyasr_clock(), 0, 0, err, 512);
       const errMsg = readStr(err);
       freeBuf(l); ex.tinyasr_dealloc(err, 512);
@@ -877,18 +903,23 @@ extension TinyASRWebEngine {
 
     async function maybeCheckLanguage(finalCheck) {
       if (!autoDetectPending || detecting || !activeConfig) return;
+      if (finalCheck ? lidConfirmed : lidStep >= LID_AT.length || heardSamples < lidNextAt) return;
       const raw = mergeChunks(recordedChunks);
       const speech = speechOnly(raw);
       const heard = speech.length ? speech : raw;
       const sec = heard.length / 16000;
       let minP = 0.6;
       if (!finalCheck) {
-        if (lidStep >= LID_AT.length) return;
         const need = LID_AT[lidStep][0];
         minP = LID_AT[lidStep][1];
-        if (sec < need) return;
-      } else {
-        if (lidConfirmed || sec < 0.5) return;
+        if (sec < need) {
+          // The step needs at least this much more audio. Scanning the whole
+          // recording before then only slows long dictation down.
+          lidNextAt = heardSamples + Math.max(0.25, need - sec) * 16000;
+          return;
+        }
+      } else if (sec < 0.5) {
+        return;
       }
       detecting = true;
       try {
@@ -906,14 +937,18 @@ extension TinyASRWebEngine {
           if (lidConfirmed && verdict.lang !== activeConfig.lang && verdict.p < 0.8) return;
           lidConfirmed = true;
           if (verdict.lang === activeConfig.lang) {
+            // Two confident checks in a row settle it. Later ones cost the most.
+            lidAgreed = verdict.p >= LID_SURE ? lidAgreed + 1 : 0;
+            if (lidAgreed >= 2) lidStep = LID_AT.length;
             post({ type: "language", lang: verdict.lang });
             log("info", "tinylid kept " + verdict.lang + " p=" + verdict.p.toFixed(2));
             return;
           }
+          lidAgreed = 0;
           await switchLanguage(verdict.lang, verdict);
           return;
         }
-        const moveThreshold = lidConfirmed ? 0.8 : LID_MOVE;
+        const moveThreshold = LID_MOVE;
         if (usable && verdict.lang !== activeConfig.lang && verdict.p >= moveThreshold) {
           await switchLanguage(verdict.lang, verdict);
         } else if (usable) {
@@ -964,10 +999,17 @@ extension TinyASRWebEngine {
       scheduleDrain();
     }
 
+    // WebKit throttles timers in small or hidden web views and in Low Power Mode.
+    // One timer per audio chunk can then take longer than the audio itself, so a
+    // long dictation never catches up. Messages are not throttled, and they still
+    // let microphone events in between chunks.
+    const drainChannel = new MessageChannel();
+    drainChannel.port1.onmessage = () => drainQueue();
+
     function scheduleDrain() {
       if (draining) return;
       draining = true;
-      setTimeout(drainQueue, 0);
+      drainChannel.port2.postMessage(0);
     }
 
     function finishDrainWaiters() {
@@ -984,6 +1026,7 @@ extension TinyASRWebEngine {
           // while the recognizer is busy.
           const copy = pcmQueue.shift();
           heardSamples += copy.length;
+          if (!emitLive) post({ type: "catchingUp" });
           if (detecting || !sessionPtr) {
             collectedChunks.push(copy);
           } else {
@@ -1155,6 +1198,8 @@ extension TinyASRWebEngine {
         detecting = false;
         draining = false;
         lidStep = 0;
+        lidNextAt = 0;
+        lidAgreed = 0;
         lidConfirmed = false;
         lastEou = null;
         firstPcmLogged = false;
@@ -1183,7 +1228,6 @@ extension TinyASRWebEngine {
       emitLive = false;
       try {
         closeBrowserMic();
-        await new Promise((resolve) => setTimeout(resolve, 20));
         await waitForDrain();
         if (detecting) {
           const started = Date.now();

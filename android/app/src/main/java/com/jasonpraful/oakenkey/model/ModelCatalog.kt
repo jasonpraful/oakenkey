@@ -62,6 +62,20 @@ class ModelStore(private val context: Context) {
         get() = prefs.getBoolean("cleanup_transcripts", false)
         set(value) = prefs.edit().putBoolean("cleanup_transcripts", value).apply()
 
+    var formatLists: Boolean
+        get() = prefs.getBoolean("format_lists", true)
+        set(value) = prefs.edit().putBoolean("format_lists", value).apply()
+
+    var clipboardHistoryEnabled: Boolean
+        get() = prefs.getBoolean("clipboard_history", true)
+        set(value) = prefs.edit().putBoolean("clipboard_history", value).apply()
+
+    /** In noBackupFilesDir so copied text is not uploaded with an Android backup. */
+    val clipboardHistory = ClipboardHistory(
+        File(context.noBackupFilesDir, "clipboard-history.json"),
+        isEnabled = { clipboardHistoryEnabled },
+    )
+
     var lastDetectedLanguage: String?
         get() = prefs.getString("last_detected_lang", null)
         set(value) = prefs.edit().putString("last_detected_lang", value).apply()

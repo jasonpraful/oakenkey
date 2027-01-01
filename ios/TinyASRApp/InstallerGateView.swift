@@ -20,7 +20,7 @@ struct InstallerGateView: View {
                     Text(LegalCopy.indemnity)
                         .font(.body)
 
-                    Text("Dictation needs Microphone permission and Allow Full Access. Typing works without Full Access and without a network connection. Also Copy to Clipboard is on by default and can be turned off in the app.")
+                    Text("Dictation needs Microphone permission and Allow Full Access. Typing works without Full Access and without a network connection. Also Copy to Clipboard is on by default and can be turned off in the app. Clipboard history keeps recent dictations and copied text on this device for up to 24 hours, and can also be turned off.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 

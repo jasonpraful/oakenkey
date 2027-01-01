@@ -205,7 +205,9 @@ class TinyASREngine(
                 sampleRate,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                minBuf * 2,
+                // Decoding runs between reads. Ten seconds of room keeps a slow decode
+                // from overwriting speech that has not been read yet.
+                maxOf(minBuf * 2, sampleRate * 2 * 10),
             )
 
             val shortBuf = ShortArray(1600)
@@ -232,7 +234,11 @@ class TinyASREngine(
             }
 
             fun commitResult(result: DecodeResult) {
-                onCommit(DictationPostProcessor.apply(result.text, result.words, result.eou, store.cleanupTranscripts))
+                onCommit(
+                    DictationPostProcessor.apply(
+                        result.text, result.words, result.eou, store.cleanupTranscripts, store.formatLists,
+                    )
+                )
             }
 
             try {
@@ -247,7 +253,7 @@ class TinyASREngine(
                         val bytes = TinyASRNative.sessionPush(activeSession, chunk)
                         parseEvents(
                             bytes,
-                            onPartial = { onPartial(DictationPostProcessor.apply(it, store.cleanupTranscripts)) },
+                            onPartial = { onPartial(DictationPostProcessor.apply(it, cleanup = store.cleanupTranscripts)) },
                             onCommit = { text, eventWords ->
                                 committed = if (committed.isEmpty()) text else "$committed $text"
                                 words.addAll(eventWords)
@@ -282,7 +288,7 @@ class TinyASREngine(
                                         for (chunkReplay in recorded) {
                                             parseEvents(
                                                 TinyASRNative.sessionPush(activeSession, chunkReplay),
-                                                onPartial = { onPartial(DictationPostProcessor.apply(it, store.cleanupTranscripts)) },
+                                                onPartial = { onPartial(DictationPostProcessor.apply(it, cleanup = store.cleanupTranscripts)) },
                                                 onCommit = { text, eventWords ->
                                                     committed = if (committed.isEmpty()) text else "$committed $text"
                                                     words.addAll(eventWords)
@@ -327,7 +333,7 @@ class TinyASREngine(
                 sessionHandle = 0L
                 parseEvents(
                     finalBytes,
-                    onPartial = { onPartial(DictationPostProcessor.apply(it, store.cleanupTranscripts)) },
+                    onPartial = { onPartial(DictationPostProcessor.apply(it, cleanup = store.cleanupTranscripts)) },
                     onCommit = { text, eventWords ->
                         committed = if (committed.isEmpty()) text else "$committed $text"
                         words.addAll(eventWords)

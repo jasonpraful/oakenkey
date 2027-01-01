@@ -5,7 +5,6 @@ import UIKit
 ///
 /// Core Haptics gives the hum. Where it is unavailable, such as an extension
 /// that is refused an engine, UIKit impacts stand in for it.
-@MainActor
 final class OakHaptics {
     enum Beat {
         /// Finger lands and the key bottoms out.
@@ -29,49 +28,55 @@ final class OakHaptics {
         var hum: TimeInterval = 0
     }
 
+    /// Creating and starting an engine can take a while, and the keys must not
+    /// wait for it. Everything that touches the engine runs here.
+    private let queue = DispatchQueue(label: "com.jasonpraful.oakenkey.haptics", qos: .userInteractive)
     private var engine: CHHapticEngine?
     private var engineRunning = false
-    private let heavy = UIImpactFeedbackGenerator(style: .heavy)
-    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    @MainActor private lazy var heavy = UIImpactFeedbackGenerator(style: .heavy)
+    @MainActor private lazy var rigid = UIImpactFeedbackGenerator(style: .rigid)
 
     /// Call when the key appears, so the first press is not late.
     func prepare() {
-        heavy.prepare()
-        rigid.prepare()
-        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        queue.async { self.startEngine() }
+    }
+
+    func stop() {
+        queue.async {
+            self.engine?.stop()
+            self.engineRunning = false
+        }
+    }
+
+    func play(_ beat: Beat) {
+        queue.async {
+            if self.engineRunning, let engine = self.engine,
+               let pattern = try? CHHapticPattern(events: Self.knocks(beat).flatMap(Self.events), parameters: []),
+               let player = try? engine.makePlayer(with: pattern),
+               (try? player.start(atTime: CHHapticTimeImmediate)) != nil {
+                return
+            }
+            Task { @MainActor in self.playImpact(beat) }
+            self.startEngine()
+        }
+    }
+
+    private func startEngine() {
+        guard !engineRunning, CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
         if engine == nil {
             engine = try? CHHapticEngine()
             engine?.playsHapticsOnly = true
             engine?.stoppedHandler = { [weak self] _ in
-                Task { @MainActor in self?.engineRunning = false }
+                self?.queue.async { self?.engineRunning = false }
             }
             engine?.resetHandler = { [weak self] in
-                Task { @MainActor in
+                self?.queue.async {
                     self?.engineRunning = false
-                    self?.prepare()
+                    self?.startEngine()
                 }
             }
         }
-        guard !engineRunning else { return }
-        engine?.start { [weak self] error in
-            Task { @MainActor in self?.engineRunning = error == nil }
-        }
-    }
-
-    func stop() {
-        engine?.stop()
-        engineRunning = false
-    }
-
-    func play(_ beat: Beat) {
-        if engineRunning, let engine,
-           let pattern = try? CHHapticPattern(events: Self.knocks(beat).flatMap(Self.events), parameters: []),
-           let player = try? engine.makePlayer(with: pattern),
-           (try? player.start(atTime: CHHapticTimeImmediate)) != nil {
-            return
-        }
-        playImpact(beat)
-        prepare()
+        engineRunning = (try? engine?.start()) != nil
     }
 
     private static func knocks(_ beat: Beat) -> [Knock] {
@@ -112,7 +117,7 @@ final class OakHaptics {
         return events
     }
 
-    private func playImpact(_ beat: Beat) {
+    @MainActor private func playImpact(_ beat: Beat) {
         switch beat {
         case .press: heavy.impactOccurred(intensity: 0.7)
         case .release: rigid.impactOccurred(intensity: 0.35)

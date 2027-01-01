@@ -27,6 +27,7 @@ targets:
       - path: TinyASRKeyboard/EmojiKeysView.swift
       - path: TinyASRKeyboard/ClipboardPasteView.swift
       - path: TinyASRKeyboard/OakKey.swift
+      - path: TinyASRKeyboard/OakBlock.swift
       - path: TinyASRKeyboard/OakHaptics.swift
       - path: ../shared/catalog.json
         buildPhase: resources

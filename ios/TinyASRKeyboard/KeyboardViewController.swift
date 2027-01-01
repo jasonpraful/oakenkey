@@ -2,11 +2,13 @@ import SwiftUI
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
-    private let engine = TinyASRWebEngine(store: .shared)
+    /// iOS makes a new controller each time the keyboard opens, but keeps the
+    /// process. Sharing the engine means only the first opening waits for it.
+    private static let sharedEngine = TinyASRWebEngine(store: .shared)
+    private var engine: TinyASRWebEngine { Self.sharedEngine }
     private let store = ModelStore.shared
     private let history = ClipboardHistory.shared
     private let access = KeyboardAccessState(hasFullAccess: false)
-    private let backdrop = UIView()
     private var hostingController: UIHostingController<VoiceKeyboardView>?
     private var lastInsertedText: String = ""
     private var insertedLeadingSpace = false
@@ -87,27 +89,15 @@ final class KeyboardViewController: UIInputViewController {
         let host = UIHostingController(rootView: rootView)
         host.sizingOptions = []
         host.safeAreaRegions = []
-        let keyboardFill = KeyboardChrome.fill
-        host.view.backgroundColor = keyboardFill
+        // iOS draws the keyboard's own panel behind this view. Painting over it
+        // leaves a slab that never matches the strips above and below.
+        host.view.backgroundColor = .clear
         host.view.isOpaque = false
-        host.view.clipsToBounds = true
-        view.backgroundColor = keyboardFill
-        view.isOpaque = true
-        view.clipsToBounds = false
+        view.backgroundColor = .clear
+        view.isOpaque = false
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
-        backdrop.backgroundColor = keyboardFill
-        backdrop.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(backdrop)
         view.addSubview(host.view)
-        NSLayoutConstraint.activate([
-            backdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            backdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            // The system keyboard chrome leaves a short strip above the input
-            // view. Paint past our bounds so the host app cannot show through.
-            backdrop.topAnchor.constraint(equalTo: view.topAnchor, constant: -28),
-            backdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
         host.didMove(toParent: self)
 
         let height = view.heightAnchor.constraint(equalToConstant: VoiceKeyboardView.height)
@@ -134,16 +124,15 @@ final class KeyboardViewController: UIInputViewController {
         store.reloadSettings()
         history.reload()
         store.refreshDownloadedPacks()
-        paintKeyboardBackground()
         if hasFullAccess {
             engine.mount(in: view)
+            engine.prepareModel()
         }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         refreshAccess()
-        paintKeyboardBackground()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -161,30 +150,9 @@ final class KeyboardViewController: UIInputViewController {
         if access.placement != placement { access.placement = placement }
     }
 
-    private func paintKeyboardBackground() {
-        // Inside a system panel the panel is the background.
-        let isFullWidth = access.placement == .fullWidth
-        let fill = isFullWidth ? KeyboardChrome.fill : .clear
-        backdrop.backgroundColor = fill
-        hostingController?.view.backgroundColor = fill
-        view.backgroundColor = fill
-        view.isOpaque = isFullWidth
-        view.superview?.backgroundColor = fill
-        view.superview?.isOpaque = isFullWidth
-        view.superview?.clipsToBounds = false
-        view.window?.backgroundColor = fill
-        view.window?.isOpaque = isFullWidth
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updatePlacement()
-        paintKeyboardBackground()
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        paintKeyboardBackground()
     }
 
     override func viewWillDisappear(_ animated: Bool) {

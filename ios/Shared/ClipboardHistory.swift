@@ -145,15 +145,22 @@ final class ClipboardHistory: ObservableObject {
         case nothing
     }
 
-    /// What `textToPaste()` would insert, without reading the clipboard.
-    var pastePreview: PastePreview {
+    /// What `textToPaste()` would insert, without reading the clipboard. Asking iOS
+    /// about the clipboard can block, for example while it syncs with a Mac, so
+    /// that part stays off the main thread and away from the keys.
+    func pastePreview() async -> PastePreview {
+        let pasteboard = pasteboard
+        let (changeCount, hasStrings) = await Task.detached {
+            (pasteboard.changeCount, pasteboard.hasStrings)
+        }.value
         guard !isLocked else { return .nothing }
-        if hasNewCopy, pasteboard.hasStrings { return .copied }
+        let hasNewCopy = defaults.object(forKey: Keys.seenChange) as? Int != changeCount
+        if hasNewCopy, hasStrings { return .copied }
         if let text = latestText ?? items.max(by: { $0.date < $1.date })?.text {
             // One line is shown, so a long copy need not be laid out in full.
             return .text(String(text.prefix(80)).replacingOccurrences(of: "\n", with: " "))
         }
-        return pasteboard.hasStrings ? .copied : .nothing
+        return hasStrings ? .copied : .nothing
     }
 
     private var hasNewCopy: Bool {

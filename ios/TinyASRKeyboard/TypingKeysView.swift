@@ -122,7 +122,7 @@ struct KeyButtonStyle: ButtonStyle {
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color(uiColor: kind == .function ? KeyboardChrome.keyFillEmphasized : KeyboardChrome.keyFill))
-                    .shadow(color: Color(uiColor: KeyboardChrome.keyShadow), radius: 0, y: 1)
+                    .shadow(color: kind == .function ? .clear : Color(uiColor: KeyboardChrome.keyShadow), radius: 0, y: 1)
             )
             .opacity(configuration.isPressed ? 0.65 : 1)
             // Half the gap belongs to each neighbour, so a near miss still types.
@@ -130,18 +130,23 @@ struct KeyButtonStyle: ButtonStyle {
     }
 }
 
+/// Neutral, because the panel behind is drawn by iOS and takes on some of the
+/// app's colour. A tint of our own would clash with it.
 enum KeyboardChrome {
-    static let fill = dynamic(light: (0.812, 0.839, 0.827), dark: (0.106, 0.129, 0.122))
-    static let keyFill = dynamic(light: (0.984, 0.988, 0.984), dark: (0.239, 0.275, 0.263))
-    static let keyFillEmphasized = dynamic(light: (0.702, 0.741, 0.725), dark: (0.169, 0.200, 0.188))
-    static let keyShadow = dynamic(light: (0.490, 0.537, 0.522), dark: (0.043, 0.055, 0.051))
-    static let ink = dynamic(light: (0.090, 0.125, 0.114), dark: (0.945, 0.961, 0.953))
-    static let inkSecondary = dynamic(light: (0.290, 0.349, 0.325), dark: (0.667, 0.718, 0.698))
+    /// The iOS panel, as measured. Only the app's preview paints it. The keyboard has
+    /// no background.
+    static let previewPanel = dynamic(light: UIColor(red: 0.878, green: 0.882, blue: 0.910, alpha: 1), dark: UIColor(white: 0.125, alpha: 1))
+    static let keyFill = dynamic(light: .white, dark: UIColor(white: 0.290, alpha: 1))
+    /// See-through, so these keys always stay one step away from the panel.
+    static let keyFillEmphasized = dynamic(
+        light: UIColor(red: 0.220, green: 0.235, blue: 0.314, alpha: 0.17),
+        dark: UIColor(white: 1, alpha: 0.085)
+    )
+    static let keyShadow = dynamic(light: UIColor(red: 0.220, green: 0.235, blue: 0.314, alpha: 0.34), dark: UIColor(white: 0, alpha: 0.5))
+    static let ink = dynamic(light: UIColor(white: 0.067, alpha: 1), dark: UIColor(white: 0.965, alpha: 1))
+    static let inkSecondary = dynamic(light: UIColor(red: 0.294, green: 0.298, blue: 0.333, alpha: 1), dark: UIColor(white: 0.720, alpha: 1))
 
-    private static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> UIColor {
-        UIColor { trait in
-            let c = trait.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
-        }
+    private static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
+        UIColor { $0.userInterfaceStyle == .dark ? dark : light }
     }
 }

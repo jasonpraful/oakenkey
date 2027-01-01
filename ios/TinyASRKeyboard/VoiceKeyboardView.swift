@@ -87,7 +87,7 @@ struct VoiceKeyboardView: View {
         .padding(.top, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
-        .background(access.placement == .fullWidth ? Color(uiColor: KeyboardChrome.fill) : .clear)
+        .background { if access.placement == .fullWidth { touchCatcher } }
         .ignoresSafeArea()
         .onDisappear {
             showHistory = false
@@ -108,7 +108,8 @@ struct VoiceKeyboardView: View {
                 break
             }
         }
-        .onChange(of: history.items) { _, _ in refreshPastePreview() }
+        .onChange(of: history.items) { _, _ in Task { await refreshPastePreview() } }
+        .onChange(of: store.selectedLanguage) { _, _ in engine.prepareModel() }
         .task(id: notice) {
             guard notice != nil else { return }
             try? await Task.sleep(for: .seconds(4))
@@ -117,18 +118,17 @@ struct VoiceKeyboardView: View {
         .task(id: access.hasFullAccess) {
             // Neither check reads the copied text, so iOS does not ask the user.
             while !Task.isCancelled, access.hasFullAccess {
-                if !isDictating { refreshPastePreview() }
+                if !isDictating { await refreshPastePreview() }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
     }
 
-    /// iOS passes touches on fully clear keyboard pixels to the app behind. In a
-    /// system panel that would lose taps beside an icon or between keys. The
-    /// corners stay clear, because the system buttons are there.
+    /// iOS passes touches on fully clear keyboard pixels to the app behind, which
+    /// would lose taps beside an icon or between keys. On iPhone Duo the corners
+    /// stay clear, because the system buttons are there.
     private var touchCatcher: some View {
-        Color(uiColor: KeyboardChrome.fill)
-            .opacity(access.placement == .fullWidth ? 0 : 0.02)
+        Color(uiColor: KeyboardChrome.previewPanel).opacity(0.02)
             .padding(.vertical, -KeyboardMetrics.rowGap / 2)
     }
 
@@ -328,6 +328,7 @@ struct VoiceKeyboardView: View {
 
             OakKey(
                 mode: oakMode,
+                isMicOpen: engine.state == .listening,
                 level: CGFloat(engine.audioLevel),
                 haptics: haptics,
                 rollover: rollover,
@@ -382,8 +383,8 @@ struct VoiceKeyboardView: View {
 
     // MARK: - Paste
 
-    private func refreshPastePreview() {
-        let latest = history.pastePreview
+    private func refreshPastePreview() async {
+        let latest = await history.pastePreview()
         if latest != pastePreview { pastePreview = latest }
     }
 
@@ -393,7 +394,7 @@ struct VoiceKeyboardView: View {
         } else {
             notice = history.isLocked ? "Unlock your iPhone to paste" : "Nothing to paste yet"
         }
-        refreshPastePreview()
+        Task { await refreshPastePreview() }
     }
 
     private func openHistory() {
@@ -408,7 +409,7 @@ struct VoiceKeyboardView: View {
         // thread. Let the history appear first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             history.importNewCopy()
-            refreshPastePreview()
+            Task { await refreshPastePreview() }
         }
     }
 

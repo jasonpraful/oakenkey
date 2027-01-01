@@ -214,7 +214,7 @@ struct HomeView: View {
                             dictationContext: { scratchpadText }
                         )
                         .frame(height: VoiceKeyboardView.height)
-                        .background(Color(uiColor: KeyboardChrome.fill))
+                        .background(Color(uiColor: KeyboardChrome.previewPanel))
                     }
                     .navigationTitle("Keyboard Preview")
                     .navigationBarTitleDisplayMode(.inline)

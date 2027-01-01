@@ -103,13 +103,14 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertTrue(keyboard.items.isEmpty)
     }
 
-    func testLockedPhoneShowsNothingAndKeepsTheFile() {
+    func testLockedPhoneShowsNothingAndKeepsTheFile() async {
         let history = makeHistory()
         history.recordDictation("private", alsoCopy: false)
         locked = true
         pasteboard.string = "copied"
         XCTAssertNil(history.textToPaste())
-        XCTAssertEqual(history.pastePreview, .nothing)
+        let preview = await history.pastePreview()
+        XCTAssertEqual(preview, .nothing)
         history.reload()
         XCTAssertTrue(history.items.isEmpty)
         history.recordDictation("said while locked", alsoCopy: false)
@@ -142,14 +143,18 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertNil(history.textToPaste())
     }
 
-    func testPreviewMatchesPasteWithoutShowingUnreadCopies() {
+    func testPreviewMatchesPasteWithoutShowingUnreadCopies() async {
         let history = makeHistory()
-        XCTAssertEqual(history.pastePreview, .nothing)
+        var preview = await history.pastePreview()
+        XCTAssertEqual(preview, .nothing)
         history.recordDictation("first line\nsecond", alsoCopy: false)
-        XCTAssertEqual(history.pastePreview, .text("first line second"))
+        preview = await history.pastePreview()
+        XCTAssertEqual(preview, .text("first line second"))
         pasteboard.string = "secret"
-        XCTAssertEqual(history.pastePreview, .copied)
+        preview = await history.pastePreview()
+        XCTAssertEqual(preview, .copied)
         XCTAssertEqual(history.textToPaste(), "secret")
-        XCTAssertEqual(history.pastePreview, .text("secret"))
+        preview = await history.pastePreview()
+        XCTAssertEqual(preview, .text("secret"))
     }
 }

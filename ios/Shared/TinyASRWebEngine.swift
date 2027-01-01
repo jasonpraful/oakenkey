@@ -39,7 +39,10 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     private var isPageLoaded = false
     private var isEngineReady = false
     private let store: ModelStore
-    private var pendingStartAfterReady = false
+    private var pendingStartAfterLoad = false
+    /// Start and stop run in order. Opening the audio session happens off the main
+    /// thread, and a quick tap can ask to stop before it is done.
+    private var startTask: Task<Void, Never>?
     private var pendingContext: String = ""
     private var stopGeneration = 0
     private var lastEngineMessageAt = Date.distantPast
@@ -53,7 +56,12 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     }
 
     func mount(in hostView: UIView) {
-        guard webView == nil else { return }
+        if let webView {
+            // The keyboard gets a new view each time it opens. Bring the running
+            // engine along, because starting one takes more than a second.
+            if webView.superview !== hostView { hostView.addSubview(webView) }
+            return
+        }
 
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
@@ -89,8 +97,10 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
             return
         }
 
-        if !isEngineReady {
-            pendingStartAfterReady = true
+        // The engine may still be booting. The microphone opens anyway, and what
+        // it hears waits for the recognizer.
+        if !isPageLoaded {
+            pendingStartAfterLoad = true
             state = .booting
             return
         }
@@ -123,22 +133,42 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
               let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
 
-        activateCaptureSession()
-        state = loadedPackID == resolved.pack.id ? .listening : .loadingModel(resolved.pack.name)
+        // Becomes .listening when the microphone is really open, not before.
+        state = .loadingModel(resolved.pack.name)
         startLevelDecay()
         engineLog.info("Starting dictation pack=\(resolved.pack.id, privacy: .public) lang=\(resolved.lang, privacy: .public)")
         // tinyasrStart is async. Returning a Promise makes WKWebView raise
         // "JavaScript execution returned a result of an unsupported type".
-        evaluateJS("void window.tinyasrStart(\(jsonStr))", label: "tinyasrStart", reportFailure: true)
+        startTask = Task { @MainActor in
+            await Self.activateCaptureSession()
+            evaluateJS("void window.tinyasrStart(\(jsonStr))", label: "tinyasrStart", reportFailure: true)
+        }
+    }
+
+    /// Loads the model for the current language ahead of time, so the first
+    /// dictation does not wait for it.
+    func prepareModel() {
+        guard isEngineReady, state == .ready,
+              let pack = store.resolvedPackAndLanguage()?.pack, pack.id != loadedPackID,
+              let file = Self.jsString(pack.file), let id = Self.jsString(pack.id) else { return }
+        evaluateJS("void window.tinyasrPreload(\(file), \(id))", label: "tinyasrPreload")
+    }
+
+    private static func jsString(_ text: String) -> String? {
+        (try? JSONEncoder().encode(text)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
     func stopDictation() {
-        pendingStartAfterReady = false
+        pendingStartAfterLoad = false
         guard state == .listening || isLoadingModel else { return }
         state = .finalizing
         stopGeneration += 1
         let generation = stopGeneration
-        evaluateJS("void window.tinyasrStop()", label: "tinyasrStop")
+        let started = startTask
+        Task { @MainActor in
+            await started?.value
+            evaluateJS("void window.tinyasrStop()", label: "tinyasrStop")
+        }
         Task { @MainActor in
             // Give up only when the engine goes silent. After a long dictation it can
             // still be catching up, and stopping it then would drop the last words.
@@ -215,7 +245,20 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         return finished
     }
 
-    private func activateCaptureSession() {
+    /// Opening the session can take a few hundred milliseconds. On the main thread
+    /// that would freeze the keys.
+    private static let audioQueue = DispatchQueue(label: "com.jasonpraful.oakenkey.audio", qos: .userInitiated)
+
+    private static func activateCaptureSession() async {
+        await withCheckedContinuation { done in
+            audioQueue.async {
+                openCaptureSession()
+                done.resume()
+            }
+        }
+    }
+
+    private nonisolated static func openCaptureSession() {
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(
@@ -352,10 +395,12 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
     #endif
 
     private func deactivateCaptureSession() {
-        do {
-            try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
-        } catch {
-            engineLog.error("Capture session deactivate failed: \(error.localizedDescription, privacy: .public)")
+        Self.audioQueue.async {
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+            } catch {
+                engineLog.error("Capture session deactivate failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 }
@@ -365,6 +410,10 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         isPageLoaded = true
         engineLog.info("WKWebView finished loading engine HTML")
         evaluateJS("void window.tinyasrBoot()", label: "tinyasrBoot", reportFailure: true)
+        if pendingStartAfterLoad {
+            pendingStartAfterLoad = false
+            startDictation(context: pendingContext)
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -389,6 +438,7 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         engineLog.error("WKWebView content process terminated; reloading engine")
+        isPageLoaded = false
         isEngineReady = false
         loadedPackID = nil
         state = .booting
@@ -418,15 +468,15 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         case "ready":
             engineLog.info("TinyASR WASM engine ready")
             isEngineReady = true
-            state = .ready
-            if pendingStartAfterReady {
-                pendingStartAfterReady = false
-                startDictation(context: pendingContext)
-            }
+            // A dictation may already be waiting for the engine.
+            if state == .booting { state = .ready }
+            prepareModel()
         case "modelLoaded":
             loadedPackID = body["packID"] as? String
-            if state != .finalizing { state = .listening }
-        case "listening":
+            engineLog.info("Model ready")
+        case "capturing":
+            guard isLoadingModel else { break }
+            engineLog.info("Microphone open")
             state = .listening
             feedDebugWavIfNeeded()
         case "level":
@@ -537,7 +587,9 @@ extension TinyASRWebEngine: WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             var offset = 0
             while offset < total {
                 let end = min(offset + chunkSize, total)
-                let b64 = data[offset..<end].base64EncodedString()
+                let range = offset..<end
+                // Packs are tens of megabytes. Encoding here would stall typing.
+                let b64 = await Task.detached { data[range].base64EncodedString() }.value
                 try await evaluateJSAsync(
                     "window.__tinyasrAssetChunk(\(reqID), \(offset), \"\(b64)\")",
                     label: "assetChunk"
@@ -696,6 +748,9 @@ extension TinyASRWebEngine {
       return fetchBytes("core", "tinyasr.wasm");
     }
 
+    let markBooted;
+    const booted = new Promise((resolve) => { markBooted = resolve; });
+
     window.tinyasrBoot = async () => {
       log("info", "tinyasrBoot start");
       try {
@@ -730,14 +785,31 @@ extension TinyASRWebEngine {
           }
         }
         log("info", "tinyasrBoot ready");
+        markBooted(true);
         post({ type: "ready" });
       } catch (err) {
         log("error", "tinyasrBoot failed: " + String(err));
+        markBooted(false);
         post({ type: "error", message: String(err) });
       }
     };
 
-    async function ensureModelLoaded(file, packID) {
+    // One load at a time, so a start during a preload waits for it instead of
+    // loading the same model twice.
+    let modelLoads = Promise.resolve();
+    function ensureModelLoaded(file, packID) {
+      const load = modelLoads.then(() => loadModel(file, packID));
+      modelLoads = load.catch(() => {});
+      return load;
+    }
+
+    window.tinyasrPreload = async (file, packID) => {
+      if (running) return;
+      try { await ensureModelLoaded(file, packID); }
+      catch (err) { log("error", "preload failed: " + String(err)); }
+    };
+
+    async function loadModel(file, packID) {
       if (loadedFile === file && loadedModelPtr) return;
       if (loadedModelPtr) {
         ex.tinyasr_free(loadedModelPtr);
@@ -1037,7 +1109,7 @@ extension TinyASRWebEngine {
               post({ type: "error", message: String(err) });
             }
           }
-          if (autoDetectPending) {
+          if (autoDetectPending && sessionPtr) {
             maybeCheckLanguage(false).catch((err) => log("error", String(err)));
           }
         }
@@ -1182,7 +1254,11 @@ extension TinyASRWebEngine {
       if (audioCtx) { audioCtx.close(); audioCtx = null; }
     }
 
-    window.tinyasrStart = async (cfg) => {
+    let starting = Promise.resolve(true);
+    let micOpen = Promise.resolve();
+    window.tinyasrStart = (cfg) => { starting = startSession(cfg); };
+
+    async function startSession(cfg) {
       log("info", "tinyasrStart " + (cfg && cfg.packID ? cfg.packID : "") + "/" + (cfg && cfg.lang ? cfg.lang : ""));
       try {
         closeBrowserMic();
@@ -1207,27 +1283,36 @@ extension TinyASRWebEngine {
         emitLive = true;
         resampleState = { t: 0, prev: 0, prevFiltered: 0 };
         running = true;
+        if (sessionPtr) { ex.tinyasr_session_free(sessionPtr); sessionPtr = 0; }
 
+        // The microphone goes first. Until there is a session, drainQueue keeps
+        // what it hears in collectedChunks, so the first words are not lost.
+        micOpen = cfg.skipMic ? Promise.resolve() : openBrowserMic();
+        micOpen.then(() => post({ type: "capturing" }), () => {});
+
+        if (!(await booted)) throw new Error("The speech engine could not start");
         await ensureModelLoaded(cfg.file, cfg.packID);
         openSession(cfg.lang);
-        const replay = collectedChunks;
-        collectedChunks = [];
-        for (const c of replay) pushSession(c);
-
-        if (!cfg.skipMic) await openBrowserMic();
-        post({ type: "listening" });
+        flushCollected();
+        await micOpen;
+        return true;
       } catch (err) {
         running = false;
         closeBrowserMic();
         log("error", "tinyasrStart failed: " + String(err));
         post({ type: "error", message: String(err) });
+        return false;
       }
-    };
+    }
 
     window.tinyasrStop = async () => {
       emitLive = false;
       try {
+        // Closing before it has opened would leave the microphone on.
+        await micOpen.catch(() => {});
         closeBrowserMic();
+        // A failed start has already reported its error.
+        if (!(await starting)) return;
         await waitForDrain();
         if (detecting) {
           const started = Date.now();

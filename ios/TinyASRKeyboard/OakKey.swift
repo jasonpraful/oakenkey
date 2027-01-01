@@ -23,6 +23,8 @@ struct OakKey: View {
     }
 
     let mode: Mode
+    /// False for the moment between asking for the microphone and getting it.
+    let isMicOpen: Bool
     let level: CGFloat
     let haptics: OakHaptics
     let rollover: OakKeyRollover
@@ -34,31 +36,37 @@ struct OakKey: View {
 
     private enum Touch { case up, down, talking, spent }
 
-    static let height: CGFloat = 62
+    static let height = OakBlockMetrics.height
     private static let holdDelay: Duration = .milliseconds(300)
     private static let slideToKeep: CGFloat = -40
-    private static let travel: CGFloat = 3
+    /// A quick tap can lift before the screen has drawn the press. The space is
+    /// typed at once, but the key stays down long enough to be seen.
+    private static let shortestPress: Duration = .milliseconds(85)
+
+    private static let springBack = Animation.spring(duration: 0.26, bounce: 0.42)
+
+    /// What the wood is doing, which can trail the touch by a few frames.
+    private enum Finger { case lifted, resting, leaning }
 
     @State private var touch: Touch = .up
+    @State private var finger: Finger = .lifted
+    @State private var isLatched = false
+    @State private var shownSwell: CGFloat = 0.45
+    @State private var tilt: CGFloat = 0
+    @State private var width: CGFloat = 0
+    @State private var pressedAt = ContinuousClock.now
+    @State private var liftTask: Task<Void, Never>?
     @State private var holdTask: Task<Void, Never>?
     @GestureState private var isTouching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        ZStack(alignment: .top) {
-            shape.fill(Color(uiColor: OakPalette.edge))
+        OakBlock(depth: depth, tilt: reduceMotion ? 0 : tilt) {
             face
-                .frame(height: Self.height - 4)
-                .background(Color(uiColor: OakPalette.face))
-                .clipShape(shape)
-                .offset(y: isDown ? Self.travel : 0)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
-        .clipShape(shape)
         .contentShape(Rectangle())
-        .animation(.easeOut(duration: isDown ? 0.03 : 0.12), value: isDown)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .gesture(press)
         .onChange(of: isTouching) { _, touching in
             guard !touching else { return }
@@ -67,6 +75,9 @@ struct OakKey: View {
             Task { @MainActor in
                 if !isTouching, touch != .up { cancelTouch() }
             }
+        }
+        .onChange(of: mode == .handsFree, initial: true) { _, locked in
+            withAnimation(motion(Self.springBack)) { isLatched = locked }
         }
         .onAppear { haptics.prepare() }
         .onDisappear { cancelTouch() }
@@ -77,21 +88,24 @@ struct OakKey: View {
         .accessibilityAction { mode == .handsFree || mode == .held ? onStop() : tapSpace() }
     }
 
-    private var isDown: Bool { touch == .down || touch == .talking }
+    /// How far the key has sunk. Every state has its own height, so the key
+    /// shows what it is doing even before the label is read.
+    private var depth: CGFloat {
+        switch finger {
+        case .resting: return OakBlockMetrics.pressed
+        case .leaning: return OakBlockMetrics.seated
+        case .lifted: return isLatched ? OakBlockMetrics.latched : 0
+        }
+    }
 
     private var face: some View {
         ZStack(alignment: .leading) {
-            OakGrain(swell: swell)
-                .stroke(Color(uiColor: OakPalette.grain), lineWidth: 1.2)
-                .mask(LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.14), location: 0),
-                        .init(color: .black.opacity(0.14), location: isDictating ? 0.42 : 0.62),
-                        .init(color: .black, location: isDictating ? 0.6 : 0.84),
-                    ],
-                    startPoint: .leading, endPoint: .trailing
-                ))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: swell)
+            OakGrainLines(swell: shownSwell, clearing: isDictating ? 0.42 : 0.62)
+                // Animated on its own. Tied to the key's change of width, the
+                // grain would trail behind and show a cut edge inside the key.
+                .onChange(of: swell, initial: true) { _, new in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { shownSwell = new }
+                }
 
             HStack(spacing: 10) {
                 if let symbol {
@@ -109,6 +123,8 @@ struct OakKey: View {
                 .minimumScaleFactor(0.8)
             }
             .foregroundStyle(Color(uiColor: OakPalette.ink))
+            // Light catches the lower lip of each letter, as if burned in.
+            .shadow(color: .white.opacity(0.28), radius: 0, y: 0.7)
             .padding(.horizontal, 14)
         }
     }
@@ -118,7 +134,7 @@ struct OakKey: View {
     private var swell: CGFloat {
         switch mode {
         case .held, .handsFree: return reduceMotion ? 0.7 : 0.35 + level * 0.9
-        case .finishing: return 0.1
+        case .finishing: return 0.3
         case .ready, .spaceOnly: return 0.45
         }
     }
@@ -127,8 +143,8 @@ struct OakKey: View {
         switch mode {
         case .spaceOnly: return "space"
         case .ready: return "Hold to talk"
-        case .held: return "Let go to finish"
-        case .handsFree: return "Tap to stop"
+        case .held: return isMicOpen ? "Let go to finish" : "Getting ready"
+        case .handsFree: return isMicOpen ? "Tap to stop" : "Getting ready"
         case .finishing: return "Finishing"
         }
     }
@@ -155,9 +171,10 @@ struct OakKey: View {
         DragGesture(minimumDistance: 0)
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
-                if touch == .up { begin() }
+                if touch == .up { begin(at: value.startLocation.x) }
                 if touch == .talking, value.translation.height < Self.slideToKeep {
                     touch = .spent
+                    rise()
                     haptics.play(.latch)
                     onKeepListening()
                 }
@@ -165,12 +182,13 @@ struct OakKey: View {
             .onEnded { _ in end() }
     }
 
-    private func begin() {
+    private func begin(at x: CGFloat) {
         guard mode != .finishing else {
             touch = .spent
             return
         }
         touch = .down
+        sink(at: x)
         haptics.play(.press)
         if mode == .ready || mode == .spaceOnly {
             rollover.commit = {
@@ -186,6 +204,10 @@ struct OakKey: View {
             try? await Task.sleep(for: Self.holdDelay)
             guard !Task.isCancelled, touch == .down else { return }
             touch = .talking
+            withAnimation(motion(.spring(duration: 0.22, bounce: 0.3))) {
+                finger = .leaning
+                tilt = 0
+            }
             rollover.commit = nil
             // Before the mic opens, so the knock is not in the recording.
             haptics.play(.engage)
@@ -196,13 +218,14 @@ struct OakKey: View {
     private func end() {
         let finished = touch
         reset()
+        if finished != .down || mode == .handsFree { rise() }
         switch finished {
         case .down:
             if mode == .handsFree {
                 haptics.play(.settle)
                 onStop()
             } else {
-                haptics.play(.release)
+                rise(with: .release)
                 onSpace()
             }
         case .talking:
@@ -216,6 +239,7 @@ struct OakKey: View {
     private func cancelTouch() {
         let wasTalking = touch == .talking
         reset()
+        rise()
         if wasTalking { onLetGo() }
     }
 
@@ -226,59 +250,53 @@ struct OakKey: View {
         touch = .up
     }
 
+    // MARK: - Movement
+
+    /// Down fast and dead, because wood stops hard when it bottoms out. The end
+    /// under the finger goes down first.
+    private func sink(at x: CGFloat) {
+        liftTask?.cancel()
+        liftTask = nil
+        pressedAt = .now
+        withAnimation(.easeOut(duration: 0.045)) {
+            finger = .resting
+            tilt = width > 0 ? min(max(x / width * 2 - 1, -1), 1) : 0
+        }
+    }
+
+    /// Up slower than down, a hair past level, then still. The release knock
+    /// plays as the key moves, not before.
+    private func rise(with beat: OakHaptics.Beat? = nil) {
+        guard finger != .lifted else { return }
+        liftTask?.cancel()
+        let wait = Self.shortestPress - pressedAt.duration(to: .now)
+        guard wait > .zero else {
+            lift(with: beat)
+            return
+        }
+        liftTask = Task { @MainActor in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            lift(with: beat)
+        }
+    }
+
+    private func lift(with beat: OakHaptics.Beat?) {
+        liftTask = nil
+        if let beat { haptics.play(beat) }
+        withAnimation(motion(Self.springBack)) {
+            finger = .lifted
+            tilt = 0
+        }
+    }
+
+    private func motion(_ spring: Animation) -> Animation {
+        reduceMotion ? .easeOut(duration: 0.08) : spring
+    }
+
     private func tapSpace() {
         guard mode != .finishing else { return }
         haptics.play(.press)
         onSpace()
     }
-}
-
-/// Grain lines running along the key and around one knot. `swell` opens and
-/// closes them, which makes the wood itself the level meter.
-private struct OakGrain: Shape {
-    var swell: CGFloat
-
-    var animatableData: CGFloat {
-        get { swell }
-        set { swell = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let mid = rect.midY
-        let knot = rect.width * 0.72
-        let scale = rect.height / 100 * swell * 1.5
-        for line in -5...5 where line != 0 {
-            let n = CGFloat(line)
-            let side: CGFloat = line > 0 ? 1 : -1
-            var points: [CGPoint] = []
-            var x: CGFloat = 0
-            while x <= rect.width + 8 {
-                let around = exp(-pow((x - knot) / 44, 2))
-                let drift = exp(-pow((x - rect.width * 0.25) / 70, 2)) * 4 * sin(n * 1.7 + x / 30)
-                let y = n * 9 + side * around * (20 - abs(n) * 2.5) + drift
-                points.append(CGPoint(x: x, y: mid + y * scale))
-                x += 8
-            }
-            path.addLines(points)
-        }
-        for radius in [CGSize(width: 17, height: 12), CGSize(width: 8, height: 5)] {
-            path.addEllipse(in: CGRect(
-                x: knot - radius.width, y: mid - radius.height * scale,
-                width: radius.width * 2, height: radius.height * 2 * scale
-            ))
-        }
-        return path
-    }
-}
-
-enum OakPalette {
-    static let face = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.796, green: 0.588, blue: 0.322, alpha: 1)
-        : UIColor(red: 0.835, green: 0.639, blue: 0.380, alpha: 1) }
-    static let edge = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.490, green: 0.322, blue: 0.125, alpha: 1)
-        : UIColor(red: 0.604, green: 0.416, blue: 0.180, alpha: 1) }
-    static let grain = UIColor(red: 0.435, green: 0.271, blue: 0.078, alpha: 0.6)
-    static let ink = UIColor(red: 0.165, green: 0.098, blue: 0.012, alpha: 1)
 }

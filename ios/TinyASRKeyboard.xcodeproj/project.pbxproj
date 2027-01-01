@@ -20,6 +20,7 @@
 		30CDC959BFD909B701D543BB /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866E8A454B140077852FED79 /* ClipboardHistory.swift */; };
 		30FAE4C8B544E334BC76F87A /* tinyasr-relaxed.wasm in Resources */ = {isa = PBXBuildFile; fileRef = 8D63B9A588F5410321F7B086 /* tinyasr-relaxed.wasm */; };
 		3D61F96834A87F30A2416ACC /* OakHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21718DB5631B788513FC28B /* OakHaptics.swift */; };
+		3E46FCA66161D7A5F1BBF0B1 /* OakBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D0283F3429A62F91052D58 /* OakBlock.swift */; };
 		442BD3BACDFC5568A948767E /* silero_vad.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 21507D7491A22AF7803D83F3 /* silero_vad.onnx */; };
 		4AD1AB0E2BAD8091779E0E7F /* SpokenListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF7B37E3BFBB67A57FE361E /* SpokenListTests.swift */; };
 		4CE49B09937B9CC68DE6AE70 /* SpokenPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894D8141D9E8A50D8EC2F4FA /* SpokenPunctuation.swift */; };
@@ -40,6 +41,7 @@
 		81E4F9591F6F662E1D373678 /* LICENSE-Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = D0B4DC8A51ADF3035517DB26 /* LICENSE-Apache-2.0.txt */; };
 		82ACCF78E2F9AE80380CB0AF /* VoiceKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005DDDC30381C331CEE1E55F /* VoiceKeyboardView.swift */; };
 		8646AF0BA44D10FA1C4B1C01 /* tinylid.bin in Resources */ = {isa = PBXBuildFile; fileRef = D12A40CA019A61CB03B1259D /* tinylid.bin */; };
+		8BEFF8A965C73A086A4664DB /* OakBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D0283F3429A62F91052D58 /* OakBlock.swift */; };
 		8CFDF21FC3A1FF460B725568 /* TypingKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B3197C9C95C3ABB9E0A208E /* TypingKeysView.swift */; };
 		8DB96D6B7DDBC65858E029EC /* tinylid.bin in Resources */ = {isa = PBXBuildFile; fileRef = D12A40CA019A61CB03B1259D /* tinylid.bin */; };
 		8FDF216E71F91B47BC9171FC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 929E2CD988D0A68EFED23E1C /* PrivacyInfo.xcprivacy */; };
@@ -111,6 +113,7 @@
 		02E26DF20C4A8781816FCE0F /* TinyASR.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TinyASR.entitlements; sourceTree = "<group>"; };
 		03C80C5C12F4B2FAA6E6BF90 /* tinyasr.wasm */ = {isa = PBXFileReference; path = tinyasr.wasm; sourceTree = "<group>"; };
 		1523A6B11D871506061A1173 /* catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = catalog.json; sourceTree = "<group>"; };
+		16D0283F3429A62F91052D58 /* OakBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OakBlock.swift; sourceTree = "<group>"; };
 		1EF8ED526F23BB4F32F924C6 /* ModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelStore.swift; sourceTree = "<group>"; };
 		21507D7491A22AF7803D83F3 /* silero_vad.onnx */ = {isa = PBXFileReference; path = silero_vad.onnx; sourceTree = "<group>"; };
 		34C78BC49A773F0ECF322247 /* OakKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OakKey.swift; sourceTree = "<group>"; };
@@ -207,6 +210,7 @@
 				833FCBC942F5CB225B78B777 /* EmojiKeysView.swift */,
 				CADF1A2DDCFCB8FCC02CF639 /* Info.plist */,
 				7494250D8D46E9B788CB317D /* KeyboardViewController.swift */,
+				16D0283F3429A62F91052D58 /* OakBlock.swift */,
 				A21718DB5631B788513FC28B /* OakHaptics.swift */,
 				34C78BC49A773F0ECF322247 /* OakKey.swift */,
 				02718F5512A5018EF1B1A6A5 /* PrivacyInfo.xcprivacy */,
@@ -447,6 +451,7 @@
 				9321A76F107E3DA7072C3211 /* LegalCopy.swift in Sources */,
 				21A98BA5E092E0E7E4506768 /* LegalViews.swift in Sources */,
 				C98AEEF60F1934BF9BA6B53D /* ModelStore.swift in Sources */,
+				3E46FCA66161D7A5F1BBF0B1 /* OakBlock.swift in Sources */,
 				F058E28C4440E78CEC50CCD6 /* OakHaptics.swift in Sources */,
 				C1427FDC45321C6D95D72832 /* OakKey.swift in Sources */,
 				E6730BB1F57ADF13654E053D /* SpokenList.swift in Sources */,
@@ -473,6 +478,7 @@
 				57C55D8EE06CAB31B05A0C78 /* LanguageCatalog.swift in Sources */,
 				762774B2C4AA270435A0C45F /* LegalCopy.swift in Sources */,
 				24E4CCCA2B2BCC23325B1CC3 /* ModelStore.swift in Sources */,
+				8BEFF8A965C73A086A4664DB /* OakBlock.swift in Sources */,
 				3D61F96834A87F30A2416ACC /* OakHaptics.swift in Sources */,
 				FAF5DABA31E12D13C3A2D087 /* OakKey.swift in Sources */,
 				BEBE77FF90429FE3CFF866A2 /* SpokenList.swift in Sources */,

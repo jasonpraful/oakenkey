@@ -66,6 +66,11 @@ class ModelStore(private val context: Context) {
         get() = prefs.getBoolean("format_lists", true)
         set(value) = prefs.edit().putBoolean("format_lists", value).apply()
 
+    /** Suggestions from the user's autofill service, such as a password manager. */
+    var autofillSuggestions: Boolean
+        get() = prefs.getBoolean("autofill_suggestions", true)
+        set(value) = prefs.edit().putBoolean("autofill_suggestions", value).apply()
+
     var clipboardHistoryEnabled: Boolean
         get() = prefs.getBoolean("clipboard_history", true)
         set(value) = prefs.edit().putBoolean("clipboard_history", value).apply()

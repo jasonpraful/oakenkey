@@ -11,20 +11,21 @@ struct SuggestionBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                if index > 0 {
+                if index > 0, suggestion.role != .detail {
                     Rectangle()
                         .fill(Color(uiColor: KeyboardChrome.ink).opacity(0.15))
                         .frame(width: 1, height: 22)
                 }
                 Button { onPick(suggestion) } label: {
                     Text(suggestion.role == .typed && willCorrect ? "“\(suggestion.text)”" : suggestion.text)
-                        .font(.system(size: 17))
+                        .font(.system(size: suggestion.role == .detail ? 15 : 17))
                         .lineLimit(1)
+                        .truncationMode(suggestion.role == .detail ? .middle : .tail)
                         .minimumScaleFactor(0.7)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .background {
-                            if suggestion.role == .correction {
+                            if suggestion.role == .correction || suggestion.role == .detail {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                                     .fill(Color(uiColor: KeyboardChrome.keyFill))
                             }
@@ -34,6 +35,7 @@ struct SuggestionBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(suggestion.role == .detail ? "From My Details" : "")
             }
         }
         .foregroundStyle(Color(uiColor: KeyboardChrome.ink))

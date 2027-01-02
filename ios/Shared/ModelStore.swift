@@ -65,6 +65,11 @@ final class ModelStore: NSObject, ObservableObject {
         didSet { sharedDefaults.set(showsSuggestions, forKey: Keys.showsSuggestions) }
     }
 
+    /// Offers the name, email and address from My Details in forms.
+    @Published var suggestsDetails: Bool {
+        didSet { sharedDefaults.set(suggestsDetails, forKey: Keys.suggestsDetails) }
+    }
+
     @Published var usesTextReplacements: Bool {
         didSet { sharedDefaults.set(usesTextReplacements, forKey: Keys.usesTextReplacements) }
     }
@@ -87,6 +92,7 @@ final class ModelStore: NSObject, ObservableObject {
         static let dictationStyle = "oakenkey.dictationStyle"
         static let microphone = "oakenkey.microphone"
         static let showsSuggestions = "oakenkey.showsSuggestions"
+        static let suggestsDetails = "oakenkey.suggestsDetails"
         static let usesTextReplacements = "oakenkey.usesTextReplacements"
         static let swipesToType = "oakenkey.swipesToType"
         static let keyHaptics = "oakenkey.keyHaptics"
@@ -117,6 +123,7 @@ final class ModelStore: NSObject, ObservableObject {
         self.dictationStyle = Self.style(defaults)
         self.microphone = Self.storedMicrophone(defaults)
         self.showsSuggestions = defaults.object(forKey: Keys.showsSuggestions) as? Bool ?? true
+        self.suggestsDetails = defaults.object(forKey: Keys.suggestsDetails) as? Bool ?? true
         self.usesTextReplacements = defaults.object(forKey: Keys.usesTextReplacements) as? Bool ?? true
         self.swipesToType = defaults.object(forKey: Keys.swipesToType) as? Bool ?? true
         self.keyHaptics = Self.strength(defaults, Keys.keyHaptics, default: .light)
@@ -140,6 +147,7 @@ final class ModelStore: NSObject, ObservableObject {
         dictationStyle = Self.style(sharedDefaults)
         microphone = Self.storedMicrophone(sharedDefaults)
         showsSuggestions = flag(Keys.showsSuggestions, default: true)
+        suggestsDetails = flag(Keys.suggestsDetails, default: true)
         usesTextReplacements = flag(Keys.usesTextReplacements, default: true)
         swipesToType = flag(Keys.swipesToType, default: true)
         keyHaptics = Self.strength(sharedDefaults, Keys.keyHaptics, default: .light)

@@ -20,6 +20,7 @@ struct HomeView: View {
     @ObservedObject private var history = ClipboardHistory.shared
     @ObservedObject private var microphones = Microphones.shared
     @ObservedObject private var dictionary = PersonalDictionary.shared
+    @ObservedObject private var details = MyDetailsStore.shared
     @StateObject private var engine = TinyASRWebEngine(store: .shared)
     @Environment(\.scenePhase) private var scenePhase
     @State private var haptics = OakHaptics()
@@ -136,12 +137,17 @@ struct HomeView: View {
                     Toggle("Auto-Correction", isOn: $store.autocorrects)
                     Toggle("Suggestions", isOn: $store.showsSuggestions)
                     Toggle("Text Replacements", isOn: $store.usesTextReplacements)
+                    NavigationLink {
+                        MyDetailsView()
+                    } label: {
+                        LabeledContent("My Details", value: details.details.isEmpty ? "Add" : store.suggestsDetails ? "On" : "Off")
+                    }
                     Toggle("Auto-Capitalization", isOn: $store.autocapitalizes)
                     Toggle("“.” Shortcut", isOn: $store.fullStopShortcut)
                 } header: {
                     Text("Typing")
                 } footer: {
-                    Text("Swipe to Type lets you slide from letter to letter and lift to finish a word. Press delete right after a correction to get back what you typed. Oakenkey remembers and leaves that word alone. Text Replacements come from iOS Settings and work when you dictate too. Double-tap space for a full stop.")
+                    Text("Swipe to Type lets you slide from letter to letter and lift to finish a word. Press delete right after a correction to get back what you typed. Oakenkey remembers and leaves that word alone. Text Replacements come from iOS Settings and work when you dictate too. My Details fills in your name, email and address in forms. Double-tap space for a full stop.")
                 }
 
                 // No iPad can vibrate.

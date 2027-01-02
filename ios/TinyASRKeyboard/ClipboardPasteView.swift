@@ -4,6 +4,8 @@ import SwiftUI
 /// what a tap will insert, as far as iOS allows without reading the clipboard.
 struct PasteButton: View {
     let preview: ClipboardHistory.PastePreview
+    /// Only the icon, when something else needs the room.
+    var isCompact = false
     let onPaste: () -> Void
     let onShowHistory: () -> Void
 
@@ -13,10 +15,12 @@ struct PasteButton: View {
         HStack(spacing: 8) {
             Image(systemName: "doc.on.clipboard")
                 .font(.system(size: 16, weight: .medium))
-            label
-                .font(.system(size: 14.5))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if !isCompact {
+                label
+                    .font(.system(size: 14.5))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.horizontal, 11)
         .frame(height: 44)

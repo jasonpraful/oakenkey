@@ -30,6 +30,8 @@ Oakenkey types letters, numbers, and punctuation, and it can turn speech into te
 - On iOS, choose which microphone to use, such as the iPhone or a headset
 - Choose how long clipboard history lasts, from 1 minute to 30 days
 - On iOS, your text replacements from Settings work for typing and dictation
+- On iOS, save your name, email, phone and address once and tap to fill them into forms
+- On Android 11 or later, fill in logins and forms from your password manager above the keyboard
 - Optionally clean up a transcript on the device after dictation
 - Insert the transcript into the current text field
 - Say "one, buy milk, two, call the bank" to get a numbered list

@@ -5,6 +5,8 @@ import UIKit
 protocol TypingTarget {
     var textBefore: String { get }
     var textAfter: String { get }
+    /// The text around the cursor can stop at a sentence, so this is asked separately.
+    var hasText: Bool { get }
     func insertText(_ text: String)
     func deleteBackward()
 }
@@ -14,7 +16,7 @@ protocol TypingTarget {
 @MainActor
 final class TypingAssistant: ObservableObject {
     struct Suggestion: Equatable, Identifiable {
-        enum Role { case typed, correction, other }
+        enum Role { case typed, correction, other, detail }
         let text: String
         let role: Role
         var id: String { "\(role)-\(text)" }
@@ -25,6 +27,8 @@ final class TypingAssistant: ObservableObject {
         var suggests = true
         var capitalization: UITextAutocapitalizationType = .sentences
         var usesFullStopShortcut = true
+        /// From My Details, for the kind of field being typed in.
+        var details: [String] = []
     }
 
     @Published private(set) var suggestions: [Suggestion] = []
@@ -143,6 +147,13 @@ final class TypingAssistant: ObservableObject {
     }
 
     func pick(_ suggestion: Suggestion, in target: TypingTarget) {
+        if suggestion.role == .detail {
+            // The field may have changed since this was offered.
+            guard matchingDetails(target).contains(suggestion.text) else { return }
+            reset()
+            replace(target.textBefore, with: suggestion.text, in: target)
+            return
+        }
         guard let word = swiped(before: target)?.word ?? Self.currentWord(target) else { return }
         lastChange = nil
         lastSwipe = nil
@@ -222,6 +233,21 @@ final class TypingAssistant: ObservableObject {
     }
 
     func currentSuggestions(_ target: TypingTarget) -> [Suggestion] {
+        let details = matchingDetails(target).map { Suggestion(text: $0, role: .detail) }
+        guard !details.isEmpty else { return wordSuggestions(target) }
+        // A correction about to happen still has to be seen, and be refusable.
+        let words = wordSuggestions(target)
+        return words.contains { $0.role == .correction } ? Array(details.prefix(1) + words.prefix(2)) : Array(details.prefix(2))
+    }
+
+    /// Offered in an empty field, and while what is typed could still become it.
+    private func matchingDetails(_ target: TypingTarget) -> [String] {
+        let before = target.textBefore
+        guard target.textAfter.isEmpty, !before.isEmpty || !target.hasText else { return [] }
+        return options.details.filter { $0 != before && $0.lowercased().hasPrefix(before.lowercased()) }
+    }
+
+    private func wordSuggestions(_ target: TypingTarget) -> [Suggestion] {
         guard options.suggests else { return [] }
         if let swiped = swiped(before: target) {
             return [Suggestion(text: swiped.word, role: .typed)] + swiped.others.prefix(2).map { Suggestion(text: $0, role: .other) }

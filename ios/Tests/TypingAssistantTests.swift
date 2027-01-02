@@ -6,6 +6,8 @@ final class TypingAssistantTests: XCTestCase {
     private final class Field: TypingTarget {
         var textBefore = ""
         var textAfter = ""
+        var hiddenText = false
+        var hasText: Bool { hiddenText || !(textBefore + textAfter).isEmpty }
         func insertText(_ text: String) { textBefore += text }
         func deleteBackward() { if !textBefore.isEmpty { textBefore.removeLast() } }
     }

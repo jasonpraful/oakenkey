@@ -5,17 +5,21 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
 import android.os.PersistableBundle
 import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.annotation.RequiresApi
 import androidx.core.content.getSystemService
 import com.jasonpraful.oakenkey.engine.TinyASREngine
 import com.jasonpraful.oakenkey.model.ModelStore
@@ -50,6 +54,7 @@ class TinyASRInputMethodService : InputMethodService() {
     private var micBtn: Button? = null
     private var voicePanel: View? = null
     private var historyPanel: LinearLayout? = null
+    private var autofillStrip: AutofillStrip? = null
     private val onClipChanged = ClipboardManager.OnPrimaryClipChangedListener { rememberCopiedText() }
 
     override fun onCreate() {
@@ -177,11 +182,25 @@ class TinyASRInputMethodService : InputMethodService() {
         }
         voicePanel = root
         historyPanel = history
+        val strip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) AutofillStrip(this) else null
+        autofillStrip = strip
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) strip?.let { addView(it.view) }
             addView(root)
             addView(history, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(300)))
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? =
+        if (store.autofillSuggestions) AutofillStrip.request(this) else null
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        val strip = autofillStrip ?: return false
+        strip.show(response.inlineSuggestions)
+        return true
     }
 
     private fun pasteLatest() {
@@ -411,6 +430,7 @@ class TinyASRInputMethodService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         if (isListening || isFinalizing) stopDictation()
         showVoicePanel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) autofillStrip?.show(emptyList())
         super.onFinishInputView(finishingInput)
     }
 

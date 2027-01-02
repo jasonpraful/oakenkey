@@ -129,6 +129,7 @@ final class KeyboardViewController: UIInputViewController {
         refreshAccess()
         store.reloadSettings()
         PersonalDictionary.shared.reload()
+        MyDetailsStore.shared.reload()
         assistant.start()
         loadTextReplacements()
         history.reload()
@@ -224,7 +225,9 @@ final class KeyboardViewController: UIInputViewController {
             corrects: store.autocorrects && proxy.autocorrectionType != .no && !isAddress,
             suggests: store.showsSuggestions && proxy.autocorrectionType != .no && !isAddress,
             capitalization: store.autocapitalizes && !isAddress ? proxy.autocapitalizationType ?? .sentences : .none,
-            usesFullStopShortcut: store.fullStopShortcut && !isAddress
+            usesFullStopShortcut: store.fullStopShortcut && !isAddress,
+            details: store.suggestsDetails && proxy.isSecureTextEntry != true
+                ? MyDetailsStore.shared.details.values(for: proxy.textContentType ?? nil, keyboard: proxy.keyboardType ?? .default) : []
         )
         assistant.refresh(target)
     }
@@ -293,6 +296,7 @@ private struct DocumentTarget: TypingTarget {
 
     var textBefore: String { controller?.textDocumentProxy.documentContextBeforeInput ?? "" }
     var textAfter: String { controller?.textDocumentProxy.documentContextAfterInput ?? "" }
+    var hasText: Bool { controller?.textDocumentProxy.hasText ?? false }
     func insertText(_ text: String) { controller?.textDocumentProxy.insertText(text) }
     func deleteBackward() { controller?.textDocumentProxy.deleteBackward() }
 }

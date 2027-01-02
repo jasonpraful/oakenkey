@@ -63,6 +63,7 @@ fun OakenkeyAndroidApp(store: ModelStore) {
     var autoCopy by remember { mutableStateOf(store.autoCopyToClipboard) }
     var cleanupTranscripts by remember { mutableStateOf(store.cleanupTranscripts) }
     var formatLists by remember { mutableStateOf(store.formatLists) }
+    var autofill by remember { mutableStateOf(store.autofillSuggestions) }
     var clipboardHistory by remember { mutableStateOf(store.clipboardHistoryEnabled) }
     var clipboardLifetime by remember { mutableLongStateOf(store.clipboardLifetimeMs) }
     var editLifetime by remember { mutableStateOf(false) }
@@ -227,6 +228,21 @@ fun OakenkeyAndroidApp(store: ModelStore) {
                         )
                     }
                 )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    ListItem(
+                        headlineContent = { Text("Autofill Suggestions") },
+                        supportingContent = { Text("Shows logins and details from your password manager above the keyboard. Choose the password manager in Android settings. Oakenkey cannot read what it offers.") },
+                        trailingContent = {
+                            Switch(
+                                checked = autofill,
+                                onCheckedChange = {
+                                    autofill = it
+                                    store.autofillSuggestions = it
+                                }
+                            )
+                        }
+                    )
+                }
                 ListItem(
                     headlineContent = { Text("Clipboard History") },
                     supportingContent = { Text("Touch and hold Paste to see it. Kept only on this device. Pinned items stay until you delete them. Turning this off deletes it.") },

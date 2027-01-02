@@ -193,6 +193,10 @@ struct VoiceKeyboardView: View {
             } else if let notice {
                 message(notice, symbol: "exclamationmark.circle")
             } else if !assistant.suggestions.isEmpty {
+                // Forms are where pasting an email or address is common too.
+                if assistant.suggestions.allSatisfy({ $0.role == .detail }), pastePreview != .nothing {
+                    PasteButton(preview: pastePreview, isCompact: true, onPaste: pasteNewest, onShowHistory: openHistory)
+                }
                 suggestionBar
             } else {
                 PasteButton(preview: pastePreview, onPaste: pasteNewest, onShowHistory: openHistory)

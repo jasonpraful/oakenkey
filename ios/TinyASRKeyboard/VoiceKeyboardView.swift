@@ -46,7 +46,9 @@ struct VoiceKeyboardView: View {
     @ObservedObject var store: ModelStore
     @ObservedObject var access: KeyboardAccessState
     @ObservedObject var history: ClipboardHistory
-    @ObservedObject var assistant: TypingAssistant
+    /// Not `@ObservedObject` here so suggestion updates only re-render the
+    /// suggestion strip and never diff the typing keys mid-touch.
+    let assistant: TypingAssistant
 
     let connectGlobe: (UIButton) -> Void
     let onDismissKeyboard: () -> Void
@@ -62,7 +64,7 @@ struct VoiceKeyboardView: View {
     var dictationContext: () -> String = { "" }
     var onStartDictation: () -> Void = {}
 
-    static let height: CGFloat = 300
+    static let height: CGFloat = 276
 
     @ObservedObject private var microphones = Microphones.shared
     @State private var page: KeyPage = .letters
@@ -74,9 +76,8 @@ struct VoiceKeyboardView: View {
     @State private var isHandsFree = false
     @State private var canUndo = false
     @State private var notice: String?
-    @State private var pastePreview: ClipboardHistory.PastePreview = .nothing
     @State private var haptics = OakHaptics()
-    @State private var rollover = OakKeyRollover()
+    @State private var rollover = KeyboardRollover()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,7 +96,7 @@ struct VoiceKeyboardView: View {
         .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
         .background { if access.placement == .fullWidth { touchCatcher } }
         .ignoresSafeArea()
-        .environment(\.keyTick) { haptics.play(.key) }
+        .environment(\.keyTick, KeyTick(haptics))
         .onDisappear {
             showHistory = false
             haptics.stop()
@@ -108,14 +109,18 @@ struct VoiceKeyboardView: View {
             case .error(let message):
                 wantsDictation = false
                 notice = message
+                haptics.prepare()
             case .ready where old == .finalizing:
                 wantsDictation = false
                 canUndo = !engine.sessionText.isEmpty && !wasDiscarded
+                // Dictation audio session interrupts Core Haptics; re-warm now.
+                haptics.prepare()
+            case .ready where old == .listening:
+                haptics.prepare()
             default:
                 break
             }
         }
-        .onChange(of: history.items) { _, _ in Task { await refreshPastePreview() } }
         .onChange(of: store.selectedLanguage) { _, _ in engine.prepareModel() }
         .task(id: notice) {
             guard notice != nil else { return }
@@ -128,7 +133,6 @@ struct VoiceKeyboardView: View {
             while !Task.isCancelled, access.hasFullAccess {
                 if !isDictating {
                     await history.importQuietly()
-                    await refreshPastePreview()
                 }
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -165,92 +169,51 @@ struct VoiceKeyboardView: View {
             EmojiKeysView(
                 query: $emojiQuery,
                 isSearching: $isSearchingEmoji,
-                onInsertText: type,
-                onDelete: delete
+                onInsertText: {
+                    rollover.willPressKey()
+                    type($0)
+                },
+                onDelete: {
+                    rollover.willPressKey()
+                    delete($0)
+                }
             )
         } else {
             VStack(spacing: 8) {
-                typingStrip
+                TypingStripView(
+                    assistant: assistant,
+                    hasFullAccess: access.hasFullAccess,
+                    notice: notice,
+                    canUndo: canUndo,
+                    languageMenu: { languageMenu },
+                    onPickSuggestion: { suggestion in
+                        rollover.willPressKey()
+                        canUndo = false
+                        onPickSuggestion(suggestion)
+                    },
+                    onShowHistory: openHistory,
+                    onUndoLast: {
+                        canUndo = false
+                        onUndoLast()
+                    },
+                    onStartDictation: { startDictation(handsFree: true) },
+                    onDismissKeyboard: onDismissKeyboard
+                )
                 TypingKeysView(
-                    page: $page, assistant: assistant, onInsertText: type, onDelete: delete,
+                    page: $page,
+                    assistant: assistant,
+                    rollover: rollover,
+                    onInsertText: type,
+                    onDelete: delete,
                     swipes: store.swipesToType,
                     onSwipe: { words in
-                        rollover.commitPendingTap()
+                        rollover.willPressKey()
                         canUndo = false
                         onSwipe(words)
                     }
                 )
             }
         }
-    }
-
-    private var typingStrip: some View {
-        HStack(spacing: 6) {
-            if !access.hasFullAccess, !assistant.suggestions.isEmpty {
-                suggestionBar
-            } else if !access.hasFullAccess {
-                message("Dictation and paste need Allow Full Access in Settings.", symbol: "lock")
-            } else if let notice {
-                message(notice, symbol: "exclamationmark.circle")
-            } else if !assistant.suggestions.isEmpty {
-                // Forms are where pasting an email or address is common too.
-                if assistant.suggestions.allSatisfy({ $0.role == .detail }), pastePreview != .nothing {
-                    PasteButton(preview: pastePreview, isCompact: true, onPaste: pasteNewest, onShowHistory: openHistory)
-                }
-                suggestionBar
-            } else {
-                PasteButton(preview: pastePreview, onPaste: pasteNewest, onShowHistory: openHistory)
-                if canUndo {
-                    Button {
-                        canUndo = false
-                        onUndoLast()
-                    } label: {
-                        Image(systemName: "arrow.uturn.backward")
-                    }
-                    .buttonStyle(StripButtonStyle())
-                    .accessibilityLabel("Undo last insertion")
-                } else {
-                    languageMenu
-                }
-            }
-
-            if access.hasFullAccess {
-                Button { startDictation(handsFree: true) } label: {
-                    Image(systemName: "mic.fill").font(.system(size: 18))
-                }
-                .buttonStyle(StripButtonStyle())
-                .accessibilityLabel("Start dictation")
-            }
-        }
-        .frame(height: 44)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 24).onEnded { value in
-                if value.translation.height > 30, abs(value.translation.width) < value.translation.height {
-                    onDismissKeyboard()
-                }
-            }
-        )
-    }
-
-    private var suggestionBar: some View {
-        SuggestionBar(suggestions: assistant.suggestions) { suggestion in
-            rollover.commitPendingTap()
-            canUndo = false
-            onPickSuggestion(suggestion)
-        }
-    }
-
-    private func message(_ text: String, symbol: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-            Text(text)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .font(.system(size: 13, weight: .medium))
-        .padding(.horizontal, 6)
     }
 
     private var languageMenu: some View {
@@ -350,31 +313,42 @@ struct VoiceKeyboardView: View {
     private var bottomRow: some View {
         HStack(spacing: KeyboardMetrics.keyGap) {
             if !isDictating {
-                Button(page == .letters && !showHistory ? "123" : "ABC") {
-                    if showHistory {
-                        showHistory = false
-                        page = .letters
-                    } else {
-                        page = page == .letters ? .numbers : .letters
+                BottomKeyButton(
+                    width: sideKeyWidth,
+                    height: OakKey.height,
+                    rollover: rollover,
+                    accessibilityLabel: page == .letters && !showHistory ? "Numbers" : "Letters",
+                    action: {
+                        if showHistory {
+                            showHistory = false
+                            page = .letters
+                        } else {
+                            page = page == .letters ? .numbers : .letters
+                        }
+                        isSearchingEmoji = false
+                        emojiQuery = ""
                     }
-                    isSearchingEmoji = false
-                    emojiQuery = ""
+                ) {
+                    Text(page == .letters && !showHistory ? "123" : "ABC")
                 }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: sideKeyWidth, height: OakKey.height))
 
                 // Beside 123, where the Apple keyboard has it. It stays there while
                 // emoji are open, so the oak key never moves.
-                Button {
-                    page = page == .emoji && !showHistory ? .letters : .emoji
-                    showHistory = false
-                    isSearchingEmoji = false
-                    emojiQuery = ""
-                } label: {
+                BottomKeyButton(
+                    width: sideKeyWidth,
+                    height: OakKey.height,
+                    rollover: rollover,
+                    accessibilityLabel: "Emoji",
+                    action: {
+                        page = page == .emoji && !showHistory ? .letters : .emoji
+                        showHistory = false
+                        isSearchingEmoji = false
+                        emojiQuery = ""
+                    }
+                ) {
                     Image(systemName: page == .emoji && !showHistory ? "face.smiling.inverse" : "face.smiling")
                         .font(.system(size: 20))
                 }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: sideKeyWidth, height: OakKey.height))
-                .accessibilityLabel("Emoji")
             }
 
             // With the system globe right beside it, a second one only takes room.
@@ -406,15 +380,18 @@ struct VoiceKeyboardView: View {
             )
 
             if !isDictating {
-                Button {
-                    rollover.commitPendingTap()
-                    canUndo = false
-                    onReturn()
-                } label: {
+                BottomKeyButton(
+                    width: sideKeyWidth + 10,
+                    height: OakKey.height,
+                    rollover: rollover,
+                    accessibilityLabel: "Return",
+                    action: {
+                        canUndo = false
+                        onReturn()
+                    }
+                ) {
                     Image(systemName: "return")
                 }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: sideKeyWidth + 10, height: OakKey.height))
-                .accessibilityLabel("Return")
             }
         }
     }
@@ -431,36 +408,20 @@ struct VoiceKeyboardView: View {
     // MARK: - Typing
 
     private func type(_ text: String) {
-        rollover.commitPendingTap()
         canUndo = false
         onInsertText(text)
         if text == "'", page == .numbers || page == .symbols { page = .letters }
     }
 
     private func delete(_ unit: DeletionUnit) {
-        rollover.commitPendingTap()
         canUndo = false
         onDelete(unit)
     }
 
     // MARK: - Paste
 
-    private func refreshPastePreview() async {
-        let latest = await history.pastePreview()
-        if latest != pastePreview { pastePreview = latest }
-    }
-
-    private func pasteNewest() {
-        if let text = history.textToPaste() {
-            paste(text)
-        } else {
-            notice = history.isLocked ? "Unlock your iPhone to paste" : "Nothing to paste yet"
-        }
-        Task { await refreshPastePreview() }
-    }
-
     private func openHistory() {
-        haptics.play(.engage)
+        haptics.play(.key)
         guard !history.isLocked else {
             notice = "Unlock your iPhone to see history"
             return
@@ -471,7 +432,6 @@ struct VoiceKeyboardView: View {
         // thread. Let the history appear first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             history.importNewCopy()
-            Task { await refreshPastePreview() }
         }
     }
 
@@ -542,6 +502,232 @@ struct VoiceKeyboardView: View {
     private var availableLanguageCodes: [String] {
         let codes = store.downloadedPacks.flatMap(\.langs)
         return Array(NSOrderedSet(array: codes).compactMap { $0 as? String })
+    }
+}
+
+/// Isolated observer for `assistant.suggestions` so updating suggestions after
+/// a keystroke never re-evaluates `TypingKeysView` or `OakKey`.
+private struct TypingStripView<LanguageMenu: View>: View {
+    @ObservedObject var assistant: TypingAssistant
+    let hasFullAccess: Bool
+    let notice: String?
+    let canUndo: Bool
+    @ViewBuilder let languageMenu: () -> LanguageMenu
+    let onPickSuggestion: (TypingAssistant.Suggestion) -> Void
+    let onShowHistory: () -> Void
+    let onUndoLast: () -> Void
+    let onStartDictation: () -> Void
+    let onDismissKeyboard: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if hasFullAccess {
+                Button(action: onShowHistory) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 17))
+                }
+                .buttonStyle(StripButtonStyle())
+                .accessibilityLabel("Clipboard history")
+            }
+
+            if !hasFullAccess, !assistant.suggestions.isEmpty {
+                SuggestionBar(suggestions: assistant.suggestions, onPick: onPickSuggestion)
+            } else if !hasFullAccess {
+                message("Dictation and clipboard need Allow Full Access in Settings.", symbol: "lock")
+            } else if let notice {
+                message(notice, symbol: "exclamationmark.circle")
+            } else if !assistant.suggestions.isEmpty {
+                SuggestionBar(suggestions: assistant.suggestions, onPick: onPickSuggestion)
+            } else {
+                if canUndo {
+                    Button(action: onUndoLast) {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(StripButtonStyle())
+                    .accessibilityLabel("Undo last insertion")
+                }
+                Spacer(minLength: 0)
+                languageMenu()
+            }
+
+            if hasFullAccess {
+                Button(action: onStartDictation) {
+                    Image(systemName: "mic.fill").font(.system(size: 18))
+                }
+                .buttonStyle(StripButtonStyle())
+                .accessibilityLabel("Start dictation")
+            }
+        }
+        .frame(height: 44)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24).onEnded { value in
+                if value.translation.height > 30, abs(value.translation.width) < value.translation.height {
+                    onDismissKeyboard()
+                }
+            }
+        )
+    }
+
+    private func message(_ text: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+            Text(text)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.system(size: 13, weight: .medium))
+        .padding(.horizontal, 6)
+    }
+}
+
+/// Multi-touch UIKit-backed bottom-row key (123/ABC, Emoji, Return) with instant
+/// haptic on touch-down, rollover commit, and generous drift tolerance.
+private struct BottomKeyButton<Label: View>: View {
+    let width: CGFloat
+    let height: CGFloat
+    let rollover: KeyboardRollover
+    let accessibilityLabel: String
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var isPressed = false
+    @Environment(\.keyTick) private var keyTick
+
+    var body: some View {
+        label()
+            .modifier(KeyFace(kind: .function, width: width, height: height, isPressed: isPressed, playsTick: false))
+            .accessibilityHidden(true)
+            .overlay {
+                BottomKeyTouchArea(
+                    accessibilityLabel: accessibilityLabel,
+                    rollover: rollover,
+                    isPressed: $isPressed,
+                    onTick: { keyTick() },
+                    onAction: action
+                )
+            }
+    }
+}
+
+private struct BottomKeyTouchArea: UIViewRepresentable {
+    let accessibilityLabel: String
+    let rollover: KeyboardRollover
+    @Binding var isPressed: Bool
+    let onTick: @MainActor () -> Void
+    let onAction: () -> Void
+
+    func makeUIView(context: Context) -> BottomKeyTouchView {
+        let view = BottomKeyTouchView()
+        apply(to: view)
+        return view
+    }
+
+    func updateUIView(_ view: BottomKeyTouchView, context: Context) {
+        apply(to: view)
+    }
+
+    private func apply(to view: BottomKeyTouchView) {
+        view.accessibilityLabel = accessibilityLabel
+        view.onPressedChange = { isPressed = $0 }
+        view.onTick = onTick
+        view.onAction = onAction
+        view.connectRollover(rollover)
+    }
+}
+
+@MainActor
+private final class BottomKeyTouchView: UIView {
+    var onPressedChange: (Bool) -> Void = { _ in }
+    var onTick: @MainActor () -> Void = {}
+    var onAction: () -> Void = {}
+
+    private weak var rollover: KeyboardRollover?
+    private var activeTouch: UITouch?
+    private var committedByRollover = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isMultipleTouchEnabled = true
+        isExclusiveTouch = false
+        isAccessibilityElement = true
+        accessibilityTraits = [.button, .keyboardKey]
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func accessibilityActivate() -> Bool {
+        rollover?.willPressKey(from: self)
+        onTick()
+        onAction()
+        return true
+    }
+
+    func connectRollover(_ newRollover: KeyboardRollover) {
+        guard rollover !== newRollover else { return }
+        rollover?.unregister(owner: self)
+        rollover = newRollover
+        newRollover.register(owner: self) { [weak self] in
+            self?.commitPending()
+        }
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            activeTouch = nil
+            committedByRollover = false
+            onPressedChange(false)
+            rollover?.unregister(owner: self)
+        } else if let rollover {
+            rollover.register(owner: self) { [weak self] in
+                self?.commitPending()
+            }
+        }
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.inset(by: UIEdgeInsets(top: -5.5, left: -4, bottom: -6, right: -4)).contains(point)
+    }
+
+    private func commitPending() {
+        guard activeTouch != nil, !committedByRollover else { return }
+        committedByRollover = true
+        onPressedChange(false)
+        onAction()
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard activeTouch == nil, let touch = touches.first else { return }
+        activeTouch = touch
+        committedByRollover = false
+        rollover?.willPressKey(from: self)
+        onTick()
+        onPressedChange(true)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        let point = activeTouch.location(in: self)
+        let alreadyCommitted = committedByRollover
+        self.activeTouch = nil
+        committedByRollover = false
+        onPressedChange(false)
+        // Generous slip tolerance so a slightly drifting fast tap never drops.
+        if !alreadyCommitted, bounds.insetBy(dx: -20, dy: -20).contains(point) {
+            onAction()
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        self.activeTouch = nil
+        committedByRollover = false
+        onPressedChange(false)
     }
 }
 

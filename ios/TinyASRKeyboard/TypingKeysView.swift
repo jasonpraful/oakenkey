@@ -1,12 +1,13 @@
 import SwiftUI
+import UIKit
 
 enum KeyPage {
     case letters, numbers, symbols, emoji
 }
 
 enum KeyboardMetrics {
-    static let keyHeight: CGFloat = 50
-    static let rowGap: CGFloat = 9
+    static let keyHeight: CGFloat = 44
+    static let rowGap: CGFloat = 11
     static let keyGap: CGFloat = 6
     /// Three rows of keys. Emoji, history and live words use the same space.
     static let contentHeight = keyHeight * 3 + rowGap * 2
@@ -14,77 +15,76 @@ enum KeyboardMetrics {
 
 /// The three character rows. The bottom row belongs to the keyboard, because
 /// the oak key stays put while this area changes.
+///
+/// Keycaps are rendered once in SwiftUI while a multi-touch UIKit surface
+/// handles all touches, rollover, highlights, delete repeat, and swipe trails
+/// with zero SwiftUI diffing during fast typing.
 struct TypingKeysView: View {
     @Binding var page: KeyPage
-    @ObservedObject var assistant: TypingAssistant
+    let assistant: TypingAssistant
+    let rollover: KeyboardRollover
     let onInsertText: (String) -> Void
     let onDelete: (DeletionUnit) -> Void
     var swipes = false
     var onSwipe: ([String]) -> Void = { _ in }
 
-    @State private var width: CGFloat = 0
-    @State private var trail: [CGPoint] = []
-    @State private var shift: ShiftState = .off
-    @State private var shiftTappedAt = Date.distantPast
-    private static let doubleTap: TimeInterval = 0.35
-
-    private enum ShiftState {
-        case off, on, locked
-    }
+    @State private var shift: KeyTouchEngine.ShiftState = .off
+    @State private var externalCapital = false
+    @Environment(\.keyTick) private var keyTick
 
     var body: some View {
         VStack(spacing: KeyboardMetrics.rowGap) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: KeyboardMetrics.keyGap) {
                     ForEach(row, id: \.self) { key in
-                        keyButton(key)
+                        keyCap(key)
                     }
                 }
-                .padding(.horizontal, page == .letters && index == 1 ? Self.middleInset : 0)
+                .padding(.horizontal, page == .letters && index == 1 ? KeyHitGrid.middleInset : 0)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .coordinateSpace(.named(Self.space))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .overlay {
+            KeyTouchPad(
+                page: page,
+                swipes: swipes,
+                wantsCapital: externalCapital,
+                capitalizesEverything: assistant.capitalizesEverything,
+                usesDynamicHitTargets: { assistant.options.corrects },
+                prefixProvider: { assistant.activeWordPrefix },
+                rollover: rollover,
+                onKeyTick: { keyTick() },
+                onInsertText: onInsertText,
+                onDelete: onDelete,
+                onPageChange: { page = $0 },
+                onShiftChange: { shift = $0 },
+                onSwipe: { points, width, shiftState in
+                    decodeSwipe(points, width: width, shift: shiftState)
+                }
+            )
+        }
         .task(id: swipes) { if swipes { await assistant.warmUpSwiping() } }
-        .overlay { SwipeTrail(points: trail).allowsHitTesting(false) }
-        .onChange(of: assistant.wantsCapital, initial: true) { _, capital in
+        .onReceive(assistant.$wantsCapital) { capital in
+            externalCapital = capital
             if shift != .locked { shift = capital ? .on : .off }
         }
     }
 
     // MARK: - Swiping
 
-    private static let space = "letters"
-    private static let middleInset: CGFloat = 19
-    private static let sideKey: CGFloat = 46
-
-    /// Starts on a letter and wins over its tap once the finger travels.
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 18, coordinateSpace: .named(Self.space))
-            .onChanged { value in
-                if trail.isEmpty { trail = [value.startLocation] }
-                trail.append(value.location)
-            }
-            .onEnded { _ in
-                let touches = trail
-                trail = []
-                finishSwipe(touches)
-            }
-    }
-
-    private func finishSwipe(_ touches: [CGPoint]) {
-        let pitch = (width + KeyboardMetrics.keyGap) / 10
-        guard pitch > 0, let start = touches.first else { return }
-        let centers = Self.centers(width: width).mapValues { CGPoint(x: $0.x / pitch, y: $0.y / pitch) }
-        let points = touches.map { CGPoint(x: $0.x / pitch, y: $0.y / pitch) }
-        // A tap that slipped a little is still a tap.
-        guard points.contains(where: { hypot($0.x - points[0].x, $0.y - points[0].y) > 0.8 }) else {
-            let pressed = Self.centers(width: width).min { hypot($0.value.x - start.x, $0.value.y - start.y) < hypot($1.value.x - start.x, $1.value.y - start.y) }
-            if let pressed { press(String(pressed.key)) }
-            return
+    private func decodeSwipe(_ touches: [CGPoint], width: CGFloat, shift: KeyTouchEngine.ShiftState) -> Bool {
+        let keyPitch = (width + KeyboardMetrics.keyGap) / 10
+        let rowPitch = KeyboardMetrics.keyHeight + KeyboardMetrics.rowGap
+        guard keyPitch > 0, rowPitch > 0, !touches.isEmpty else { return false }
+        let centers = Self.centers(width: width).mapValues {
+            CGPoint(x: $0.x / keyPitch, y: $0.y / rowPitch)
+        }
+        let points = touches.map {
+            CGPoint(x: $0.x / keyPitch, y: ($0.y - KeyHitGrid.thumbParallaxY) / rowPitch)
         }
         let words = assistant.swipeWords(points, keys: centers)
-        guard !words.isEmpty else { return }
+        guard !words.isEmpty else { return false }
         onSwipe(words.map { word in
             switch shift {
             case .off: return word
@@ -92,84 +92,36 @@ struct TypingKeysView: View {
             case .locked: return word.uppercased()
             }
         })
-        if shift == .on, !assistant.capitalizesEverything { shift = .off }
+        return true
     }
 
     /// Where the letters are, matching the rows laid out above.
     static func centers(width: CGFloat) -> [Character: CGPoint] {
-        var centers: [Character: CGPoint] = [:]
-        let gap = KeyboardMetrics.keyGap
-        for (row, letters) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
-            let inset = [0, middleInset, sideKey + gap][row]
-            let key = (width - inset * 2 - gap * CGFloat(letters.count - 1)) / CGFloat(letters.count)
-            let y = (KeyboardMetrics.keyHeight + KeyboardMetrics.rowGap) * CGFloat(row) + KeyboardMetrics.keyHeight / 2
-            for (column, letter) in letters.enumerated() {
-                centers[letter] = CGPoint(x: inset + (key + gap) * CGFloat(column) + key / 2, y: y)
-            }
-        }
-        return centers
-    }
-
-    private func press(_ key: String) {
-        onInsertText(display(key))
-        if shift == .on, !assistant.capitalizesEverything { shift = .off }
+        KeyHitGrid(page: .letters, width: width).letterCenters
     }
 
     private var rows: [[String]] {
-        switch page {
-        case .letters:
-            return [
-                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-                ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
-                ["shift", "z", "x", "c", "v", "b", "n", "m", "delete"],
-            ]
-        case .numbers:
-            return [
-                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-                ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""],
-                ["#+=", ".", ",", "?", "!", "'", "delete"],
-            ]
-        case .symbols:
-            return [
-                ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="],
-                ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"],
-                ["123", ".", ",", "?", "!", "'", "delete"],
-            ]
-        case .emoji:
-            return []
-        }
+        KeyHitGrid.rowLabels(for: page)
     }
 
     @ViewBuilder
-    private func keyButton(_ key: String) -> some View {
+    private func keyCap(_ key: String) -> some View {
         switch key {
         case "shift":
-            Button {
-                // Twice in a row locks, even when the first tap turned a capital off.
-                let isDoubleTap = Date().timeIntervalSince(shiftTappedAt) < Self.doubleTap
-                shiftTappedAt = isDoubleTap ? .distantPast : Date()
-                if isDoubleTap, shift != .locked {
-                    shift = .locked
-                } else {
-                    shift = shift == .off ? .on : .off
-                }
-            } label: {
-                Image(systemName: shift == .locked ? "capslock.fill" : shift == .on ? "shift.fill" : "shift")
-            }
-            .buttonStyle(KeyButtonStyle(kind: .function, width: Self.sideKey))
-            .accessibilityLabel(shift == .locked ? "Caps lock on" : shift == .on ? "Shift on" : "Shift")
+            Image(systemName: shift == .locked ? "capslock.fill" : shift == .on ? "shift.fill" : "shift")
+                .modifier(KeyCapVisual(kind: .function, width: KeyHitGrid.sideKeyWidth, height: KeyboardMetrics.keyHeight))
         case "delete":
-            DeleteKey(onDelete: onDelete)
+            Image(systemName: "delete.left")
+                .modifier(KeyCapVisual(kind: .function, width: KeyHitGrid.sideKeyWidth, height: KeyboardMetrics.keyHeight))
         case "#+=":
-            Button("#+=") { page = .symbols }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: Self.sideKey))
+            Text("#+=")
+                .modifier(KeyCapVisual(kind: .function, width: KeyHitGrid.sideKeyWidth, height: KeyboardMetrics.keyHeight))
         case "123":
-            Button("123") { page = .numbers }
-                .buttonStyle(KeyButtonStyle(kind: .function, width: Self.sideKey))
+            Text("123")
+                .modifier(KeyCapVisual(kind: .function, width: KeyHitGrid.sideKeyWidth, height: KeyboardMetrics.keyHeight))
         default:
-            Button(display(key)) { press(key) }
-                .buttonStyle(KeyButtonStyle())
-                .highPriorityGesture(swipe, including: swipes && page == .letters ? .all : .subviews)
+            Text(display(key))
+                .modifier(KeyCapVisual(kind: .character, width: nil, height: KeyboardMetrics.keyHeight))
         }
     }
 
@@ -179,26 +131,408 @@ struct TypingKeysView: View {
     }
 }
 
-/// The line under the finger. Only its recent part shows, thinning out behind.
-private struct SwipeTrail: View {
-    let points: [CGPoint]
+// MARK: - Multi-Touch UIKit Surface
 
-    var body: some View {
-        Canvas { context, _ in
-            let recent = Array(points.suffix(28))
-            guard recent.count > 1 else { return }
-            for index in 1..<recent.count {
-                let age = CGFloat(index) / CGFloat(recent.count)
-                var line = Path()
-                line.move(to: recent[index - 1])
-                line.addLine(to: recent[index])
-                context.stroke(
-                    line, with: .color(Color(uiColor: OakPalette.face).opacity(0.25 + 0.6 * age)),
-                    style: StrokeStyle(lineWidth: 2 + 6 * age, lineCap: .round)
-                )
+private struct KeyTouchPad: UIViewRepresentable {
+    let page: KeyPage
+    let swipes: Bool
+    let wantsCapital: Bool
+    let capitalizesEverything: Bool
+    let usesDynamicHitTargets: () -> Bool
+    let prefixProvider: () -> String
+    let rollover: KeyboardRollover
+    let onKeyTick: @MainActor () -> Void
+    let onInsertText: (String) -> Void
+    let onDelete: (DeletionUnit) -> Void
+    let onPageChange: (KeyPage) -> Void
+    let onShiftChange: (KeyTouchEngine.ShiftState) -> Void
+    let onSwipe: ([CGPoint], CGFloat, KeyTouchEngine.ShiftState) -> Bool
+
+    func makeUIView(context: Context) -> KeyTouchPadView {
+        let view = KeyTouchPadView()
+        apply(to: view)
+        return view
+    }
+
+    func updateUIView(_ view: KeyTouchPadView, context: Context) {
+        apply(to: view)
+    }
+
+    private func apply(to view: KeyTouchPadView) {
+        view.onKeyTick = onKeyTick
+        view.onInsertText = onInsertText
+        view.onDelete = onDelete
+        view.onPageChange = onPageChange
+        view.onShiftChange = onShiftChange
+        view.onSwipe = onSwipe
+        view.connectRollover(rollover)
+        view.configure(
+            page: page,
+            swipes: swipes,
+            wantsCapital: wantsCapital,
+            capitalizesEverything: capitalizesEverything,
+            usesDynamicHitTargets: usesDynamicHitTargets,
+            prefixProvider: prefixProvider
+        )
+    }
+}
+
+@MainActor
+private final class KeyTouchPadView: UIView {
+    private static let firstDeleteRepeat: Duration = .milliseconds(450)
+    private static let characterDeleteRepeat: Duration = .milliseconds(90)
+    private static let wordDeleteRepeat: Duration = .milliseconds(220)
+    private static let charactersBeforeWords = 20
+
+    private let engine = KeyTouchEngine()
+    private var highlightLayers: [CALayer] = []
+    private let trailView = SwipeTrailView()
+    private weak var rollover: KeyboardRollover?
+    private var deleteRepeatTask: Task<Void, Never>?
+    private var currentPage: KeyPage = .letters
+    private var lastExternalCapital: Bool?
+    private var cachedAccessibility: [UIAccessibilityElement]?
+
+    var onKeyTick: @MainActor () -> Void = {}
+    var onInsertText: (String) -> Void = { _ in }
+    var onDelete: (DeletionUnit) -> Void = { _ in }
+    var onPageChange: (KeyPage) -> Void = { _ in }
+    var onShiftChange: (KeyTouchEngine.ShiftState) -> Void = { _ in }
+    var onSwipe: ([CGPoint], CGFloat, KeyTouchEngine.ShiftState) -> Bool = { _, _, _ in false }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isMultipleTouchEnabled = true
+        isExclusiveTouch = false
+
+        trailView.frame = bounds
+        trailView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        trailView.isUserInteractionEnabled = false
+        addSubview(trailView)
+
+        engine.onEvent = { [weak self] event in
+            self?.handle(event)
+        }
+        engine.onVisualChange = { [weak self] in
+            self?.syncVisuals()
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    deinit {
+        deleteRepeatTask?.cancel()
+    }
+
+    func connectRollover(_ newRollover: KeyboardRollover) {
+        guard rollover !== newRollover else { return }
+        rollover?.unregister(owner: self)
+        rollover = newRollover
+        newRollover.register(owner: self) { [weak self] in
+            self?.engine.commitPendingTaps()
+        }
+    }
+
+    func configure(
+        page: KeyPage,
+        swipes: Bool,
+        wantsCapital: Bool,
+        capitalizesEverything: Bool,
+        usesDynamicHitTargets: @escaping () -> Bool,
+        prefixProvider: @escaping () -> String
+    ) {
+        let pageChanged = currentPage != page
+        currentPage = page
+        engine.swipesEnabled = swipes
+        engine.capitalizesEverything = capitalizesEverything
+        engine.usesDynamicHitTargets = usesDynamicHitTargets
+        engine.prefixProvider = prefixProvider
+        engine.updateLayout(page: page, width: bounds.width)
+        if lastExternalCapital != wantsCapital {
+            lastExternalCapital = wantsCapital
+            engine.setExternalCapital(wantsCapital, notify: false)
+        }
+        if pageChanged {
+            cachedAccessibility = nil
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        engine.updateLayout(page: currentPage, width: bounds.width)
+        cachedAccessibility = nil
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            stopDeleteRepeat()
+            engine.cancelAllTouches()
+            rollover?.unregister(owner: self)
+        } else if let rollover {
+            rollover.register(owner: self) { [weak self] in
+                self?.engine.commitPendingTaps()
             }
         }
-        .accessibilityHidden(true)
+    }
+
+    /// Cover the 6pt horizontal outer padding and half of the gaps above and
+    /// below the character rows so there are zero dead pixels around the grid.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let expanded = bounds.inset(by: UIEdgeInsets(top: -4, left: -6, bottom: -5.5, right: -6))
+        return expanded.contains(point)
+    }
+
+    // MARK: - UIKit Multi-Touch
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            engine.touchBegan(id: ObjectIdentifier(touch).hashValue, at: touch.location(in: self), time: touch.timestamp)
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            engine.touchMoved(id: ObjectIdentifier(touch).hashValue, to: touch.location(in: self), time: touch.timestamp)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            engine.touchEnded(id: ObjectIdentifier(touch).hashValue, at: touch.location(in: self), time: touch.timestamp)
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            engine.touchCancelled(id: ObjectIdentifier(touch).hashValue)
+        }
+    }
+
+    // MARK: - Engine Events
+
+    private func handle(_ event: KeyTouchEngine.Event) {
+        switch event {
+        case .touchDown:
+            rollover?.willPressKey(from: self)
+            onKeyTick()
+
+        case .insertKey(let text):
+            onInsertText(text)
+
+        case .deleteStart:
+            startDeleteRepeat()
+
+        case .deleteStop:
+            stopDeleteRepeat()
+
+        case .pageChange(let next):
+            onPageChange(next)
+
+        case .shiftChanged(let state):
+            cachedAccessibility = nil
+            onShiftChange(state)
+
+        case .swipeEnded(let points, let fallbackKey):
+            let matched = onSwipe(points, bounds.width, engine.shift)
+            if matched {
+                if engine.shift == .on, !engine.capitalizesEverything {
+                    engine.setExternalCapital(false)
+                }
+            } else if let fallbackKey {
+                onInsertText(engine.display(fallbackKey))
+                if engine.shift == .on, !engine.capitalizesEverything {
+                    engine.setExternalCapital(false)
+                }
+            }
+        }
+    }
+
+    private func startDeleteRepeat() {
+        stopDeleteRepeat()
+        onDelete(.character)
+        deleteRepeatTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.firstDeleteRepeat)
+            var deleted = 0
+            while !Task.isCancelled, let self {
+                let unit: DeletionUnit = deleted < Self.charactersBeforeWords ? .character : .word
+                self.onKeyTick()
+                self.onDelete(unit)
+                deleted += 1
+                try? await Task.sleep(for: unit == .character ? Self.characterDeleteRepeat : Self.wordDeleteRepeat)
+            }
+        }
+    }
+
+    private func stopDeleteRepeat() {
+        deleteRepeatTask?.cancel()
+        deleteRepeatTask = nil
+    }
+
+    // MARK: - Zero-Latency Highlights & Swipe Trail
+
+    private func syncVisuals() {
+        let frames = engine.highlightedFrames
+        let tint = traitCollection.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.16).cgColor
+            : UIColor.black.withAlphaComponent(0.14).cgColor
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        while highlightLayers.count < frames.count {
+            let layer = CALayer()
+            layer.cornerRadius = 7
+            layer.cornerCurve = .continuous
+            self.layer.insertSublayer(layer, below: trailView.layer)
+            highlightLayers.append(layer)
+        }
+        for (index, layer) in highlightLayers.enumerated() {
+            if index < frames.count {
+                layer.isHidden = false
+                layer.frame = frames[index]
+                layer.backgroundColor = tint
+            } else {
+                layer.isHidden = true
+            }
+        }
+
+        CATransaction.commit()
+
+        trailView.points = engine.swipeTrail
+    }
+
+    // MARK: - VoiceOver Accessibility
+
+    override var isAccessibilityElement: Bool {
+        get { false }
+        set {}
+    }
+
+    override var accessibilityElements: [Any]? {
+        get {
+            if let cached = cachedAccessibility { return cached }
+            let elements = engine.grid.keys.map { key -> UIAccessibilityElement in
+                let element = KeyAccessibilityElement(accessibilityContainer: self, keyID: key.id) { [weak self] keyID in
+                    self?.activateAccessibleKey(keyID) ?? false
+                }
+                element.accessibilityFrameInContainerSpace = key.frame
+                element.accessibilityTraits = [.button, .keyboardKey]
+                switch key.id {
+                case "shift":
+                    element.accessibilityLabel = engine.shift == .locked ? "Caps lock on" : engine.shift == .on ? "Shift on" : "Shift"
+                case "delete":
+                    element.accessibilityLabel = "Delete"
+                default:
+                    element.accessibilityLabel = engine.display(key.id)
+                }
+                return element
+            }
+            cachedAccessibility = elements
+            return elements
+        }
+        set {}
+    }
+
+    private func activateAccessibleKey(_ keyID: String) -> Bool {
+        rollover?.willPressKey(from: self)
+        onKeyTick()
+        switch keyID {
+        case "shift":
+            let next: KeyTouchEngine.ShiftState = engine.shift == .off ? .on : .off
+            engine.setExternalCapital(next == .on)
+            return true
+        case "delete":
+            onDelete(.character)
+            return true
+        case "#+=":
+            onPageChange(.symbols)
+            return true
+        case "123":
+            onPageChange(.numbers)
+            return true
+        default:
+            onInsertText(engine.display(keyID))
+            if engine.shift == .on, !engine.capitalizesEverything {
+                engine.setExternalCapital(false)
+            }
+            return true
+        }
+    }
+}
+
+private final class KeyAccessibilityElement: UIAccessibilityElement {
+    private let keyID: String
+    private let onActivate: (String) -> Bool
+
+    init(accessibilityContainer container: Any, keyID: String, onActivate: @escaping (String) -> Bool) {
+        self.keyID = keyID
+        self.onActivate = onActivate
+        super.init(accessibilityContainer: container)
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onActivate(keyID)
+    }
+}
+
+/// The line under the finger. Only its recent part shows, thinning out behind.
+private final class SwipeTrailView: UIView {
+    var points: [CGPoint] = [] {
+        didSet {
+            if oldValue.isEmpty && points.isEmpty { return }
+            setNeedsDisplay()
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isAccessibilityElement = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        let recent = Array(points.suffix(28))
+        guard recent.count > 1, let ctx = UIGraphicsGetCurrentContext() else { return }
+        ctx.setLineCap(.round)
+        let baseColor = OakPalette.face
+        for index in 1..<recent.count {
+            let age = CGFloat(index) / CGFloat(recent.count)
+            ctx.setStrokeColor(baseColor.withAlphaComponent(0.25 + 0.6 * age).cgColor)
+            ctx.setLineWidth(2 + 6 * age)
+            ctx.beginPath()
+            ctx.move(to: recent[index - 1])
+            ctx.addLine(to: recent[index])
+            ctx.strokePath()
+        }
+    }
+}
+
+/// Static visual styling for a keycap whose touches are handled by KeyTouchPad.
+private struct KeyCapVisual: ViewModifier {
+    let kind: KeyButtonStyle.Kind
+    let width: CGFloat?
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: kind == .character ? 22 : 16, weight: kind == .character ? .regular : .medium))
+            .foregroundStyle(Color(uiColor: KeyboardChrome.ink))
+            .lineLimit(1)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .frame(width: width, height: height)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color(uiColor: kind == .function ? KeyboardChrome.keyFillEmphasized : KeyboardChrome.keyFill))
+                    .shadow(color: kind == .function ? .clear : Color(uiColor: KeyboardChrome.keyShadow), radius: 0, y: 1)
+            )
     }
 }
 
@@ -221,6 +555,7 @@ struct KeyFace: ViewModifier {
     let width: CGFloat?
     let height: CGFloat
     let isPressed: Bool
+    var playsTick = true
 
     @Environment(\.keyTick) private var keyTick
 
@@ -240,7 +575,7 @@ struct KeyFace: ViewModifier {
             // Half the gap belongs to each neighbour, so a near miss still types.
             .contentShape(Rectangle().inset(by: -3))
             .onChange(of: isPressed) { _, pressed in
-                if pressed { keyTick() }
+                if pressed, playsTick { keyTick() }
             }
     }
 }

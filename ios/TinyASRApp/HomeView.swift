@@ -183,7 +183,7 @@ struct HomeView: View {
                 } header: {
                     Text("Clipboard")
                 } footer: {
-                    Text("Touch and hold the keyboard’s Paste button to see what was saved. All Apps saves text you copied anywhere, when you next open the keyboard. iOS only shows Oakenkey your latest copy. The last \(ClipboardHistory.maxUnpinned) items are kept on this device. Older ones are deleted the next time Oakenkey opens, except ones you pin. Off deletes the history.")
+                    Text("Tap the clipboard icon on the keyboard to open your saved history. All Apps saves text you copied anywhere, when you next open the keyboard. iOS only shows Oakenkey your latest copy. The last \(ClipboardHistory.maxUnpinned) items are kept on this device. Older ones are deleted the next time Oakenkey opens, except ones you pin. Off deletes the history.")
                 }
 
                 Section {

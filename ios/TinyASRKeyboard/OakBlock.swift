@@ -1,16 +1,16 @@
 import SwiftUI
 
 enum OakBlockMetrics {
-    static let height: CGFloat = 62
+    static let height: CGFloat = 50
     /// The front of the block, seen below its face when the key is up.
-    static let wall: CGFloat = 5.5
-    static let radius: CGFloat = 11
+    static let wall: CGFloat = 4.5
+    static let radius: CGFloat = 10
 
     /// Locked on, like a push switch that stays part way down.
-    static let latched: CGFloat = 2
-    static let pressed: CGFloat = 3.4
+    static let latched: CGFloat = 1.8
+    static let pressed: CGFloat = 3.0
     /// Held to talk: the last bit of travel.
-    static let seated: CGFloat = 4.2
+    static let seated: CGFloat = 3.8
     /// How much lower the pressed end sits than the middle.
     static let tilt: CGFloat = 0.5
 }

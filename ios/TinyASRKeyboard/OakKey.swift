@@ -1,12 +1,5 @@
 import SwiftUI
-
-/// Lets another key finish a space that is still under the thumb. Fast typists
-/// press the next letter before lifting off the space bar.
-@MainActor
-final class OakKeyRollover {
-    fileprivate var commit: (() -> Void)?
-    func commitPendingTap() { commit?() }
-}
+import UIKit
 
 /// The one wooden key. Tap for a space, hold to talk, slide up to keep talking.
 struct OakKey: View {
@@ -27,7 +20,7 @@ struct OakKey: View {
     let isMicOpen: Bool
     let level: CGFloat
     let haptics: OakHaptics
-    let rollover: OakKeyRollover
+    let rollover: KeyboardRollover
     let onSpace: () -> Void
     let onTalk: () -> Void
     let onLetGo: () -> Void
@@ -57,7 +50,8 @@ struct OakKey: View {
     @State private var pressedAt = ContinuousClock.now
     @State private var liftTask: Task<Void, Never>?
     @State private var holdTask: Task<Void, Never>?
-    @GestureState private var isTouching = false
+    @State private var suppressReleaseHaptic = false
+    @State private var rolloverToken = NSObject()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -65,27 +59,43 @@ struct OakKey: View {
             face
         }
         .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
+        .accessibilityHidden(true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .gesture(press)
-        .onChange(of: isTouching) { _, touching in
-            guard !touching else { return }
-            // onEnded runs for a normal release. If the system took the touch
-            // away instead, nothing else will put the key back up.
-            Task { @MainActor in
-                if !isTouching, touch != .up { cancelTouch() }
-            }
+        .overlay {
+            OakTouchArea(
+                accessibilityLabel: accessibilityLabel,
+                onBegan: { x in
+                    rollover.willPressKey(from: rolloverToken)
+                    begin(at: x)
+                },
+                onMoved: { dy in
+                    if touch == .talking, dy < Self.slideToKeep {
+                        touch = .spent
+                        rise()
+                        haptics.play(.latch)
+                        onKeepListening()
+                    }
+                },
+                onEnded: { end() },
+                onCancelled: { cancelTouch() },
+                onAccessibilityActivate: {
+                    if mode == .handsFree || mode == .held { onStop() } else { tapSpace() }
+                }
+            )
         }
         .onChange(of: mode == .handsFree, initial: true) { _, locked in
             withAnimation(motion(Self.springBack)) { isLatched = locked }
         }
-        .onAppear { haptics.prepare() }
-        .onDisappear { cancelTouch() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("oakKey")
-        .accessibilityAction { mode == .handsFree || mode == .held ? onStop() : tapSpace() }
+        .onAppear {
+            haptics.prepare()
+            rollover.register(owner: rolloverToken) {
+                handleOtherKeyPressed()
+            }
+        }
+        .onDisappear {
+            rollover.unregister(owner: rolloverToken)
+            cancelTouch()
+        }
     }
 
     /// How far the key has sunk. Every state has its own height, so the key
@@ -107,16 +117,16 @@ struct OakKey: View {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { shownSwell = new }
                 }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 19, weight: .semibold))
-                        .frame(width: 22)
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 20)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.system(size: 17, weight: .semibold))
+                    Text(title).font(.system(size: 15.5, weight: .semibold))
                     if mode == .ready {
-                        Text("tap for space").font(.system(size: 12.5, weight: .medium))
+                        Text("tap for space").font(.system(size: 11.5, weight: .medium))
                     }
                 }
                 .lineLimit(1)
@@ -167,19 +177,15 @@ struct OakKey: View {
 
     // MARK: - Touch
 
-    private var press: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .updating($isTouching) { _, touching, _ in touching = true }
-            .onChanged { value in
-                if touch == .up { begin(at: value.startLocation.x) }
-                if touch == .talking, value.translation.height < Self.slideToKeep {
-                    touch = .spent
-                    rise()
-                    haptics.play(.latch)
-                    onKeepListening()
-                }
-            }
-            .onEnded { _ in end() }
+    private func handleOtherKeyPressed() {
+        // Another key landed while space was either held or springing back:
+        // suppress any delayed release click so haptics never clash.
+        suppressReleaseHaptic = true
+        guard touch == .down, mode == .ready || mode == .spaceOnly else { return }
+        holdTask?.cancel()
+        holdTask = nil
+        touch = .spent
+        onSpace()
     }
 
     private func begin(at x: CGFloat) {
@@ -188,17 +194,9 @@ struct OakKey: View {
             return
         }
         touch = .down
+        suppressReleaseHaptic = false
         sink(at: x)
         haptics.play(.press)
-        if mode == .ready || mode == .spaceOnly {
-            rollover.commit = {
-                guard touch == .down else { return }
-                holdTask?.cancel()
-                touch = .spent
-                rollover.commit = nil
-                onSpace()
-            }
-        }
         guard mode == .ready else { return }
         holdTask = Task { @MainActor in
             try? await Task.sleep(for: Self.holdDelay)
@@ -208,7 +206,6 @@ struct OakKey: View {
                 finger = .leaning
                 tilt = 0
             }
-            rollover.commit = nil
             // Before the mic opens, so the knock is not in the recording.
             haptics.play(.engage)
             onTalk()
@@ -246,7 +243,6 @@ struct OakKey: View {
     private func reset() {
         holdTask?.cancel()
         holdTask = nil
-        rollover.commit = nil
         touch = .up
     }
 
@@ -265,7 +261,8 @@ struct OakKey: View {
     }
 
     /// Up slower than down, a hair past level, then still. The release knock
-    /// plays as the key moves, not before.
+    /// plays as the key moves, not before, unless the user already moved on to
+    /// the next key.
     private func rise(with beat: OakHaptics.Beat? = nil) {
         guard finger != .lifted else { return }
         liftTask?.cancel()
@@ -283,7 +280,9 @@ struct OakKey: View {
 
     private func lift(with beat: OakHaptics.Beat?) {
         liftTask = nil
-        if let beat { haptics.play(beat) }
+        if let beat, !(beat == .release && suppressReleaseHaptic) {
+            haptics.play(beat)
+        }
         withAnimation(motion(Self.springBack)) {
             finger = .lifted
             tilt = 0
@@ -296,7 +295,99 @@ struct OakKey: View {
 
     private func tapSpace() {
         guard mode != .finishing else { return }
+        rollover.willPressKey(from: rolloverToken)
         haptics.play(.press)
         onSpace()
+    }
+}
+
+/// Real UIKit multi-touch capture for the space bar so overlapping thumb taps
+/// with the letter grid never cancel each other or lose spaces.
+private struct OakTouchArea: UIViewRepresentable {
+    let accessibilityLabel: String
+    let onBegan: (CGFloat) -> Void
+    let onMoved: (CGFloat) -> Void
+    let onEnded: () -> Void
+    let onCancelled: () -> Void
+    let onAccessibilityActivate: () -> Void
+
+    func makeUIView(context: Context) -> OakTouchView {
+        let view = OakTouchView()
+        apply(to: view)
+        return view
+    }
+
+    func updateUIView(_ view: OakTouchView, context: Context) {
+        apply(to: view)
+    }
+
+    private func apply(to view: OakTouchView) {
+        view.accessibilityLabel = accessibilityLabel
+        view.onBegan = onBegan
+        view.onMoved = onMoved
+        view.onEnded = onEnded
+        view.onCancelled = onCancelled
+        view.onAccessibilityActivate = onAccessibilityActivate
+    }
+}
+
+private final class OakTouchView: UIView {
+    var onBegan: (CGFloat) -> Void = { _ in }
+    var onMoved: (CGFloat) -> Void = { _ in }
+    var onEnded: () -> Void = {}
+    var onCancelled: () -> Void = {}
+    var onAccessibilityActivate: () -> Void = {}
+
+    private var activeTouch: UITouch?
+    private var startY: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isMultipleTouchEnabled = true
+        isExclusiveTouch = false
+        isAccessibilityElement = true
+        accessibilityTraits = [.button, .keyboardKey]
+        accessibilityIdentifier = "oakKey"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func accessibilityActivate() -> Bool {
+        onAccessibilityActivate()
+        return true
+    }
+
+    /// Claim the lower half of the 9pt gap above the space bar and half the
+    /// horizontal gap beside adjacent keys so there are no dead strips.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.inset(by: UIEdgeInsets(top: -5.5, left: -3, bottom: -6, right: -3)).contains(point)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard activeTouch == nil, let touch = touches.first else { return }
+        activeTouch = touch
+        let point = touch.location(in: self)
+        startY = point.y
+        onBegan(point.x)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        onMoved(activeTouch.location(in: self).y - startY)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        self.activeTouch = nil
+        onEnded()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        self.activeTouch = nil
+        onCancelled()
     }
 }

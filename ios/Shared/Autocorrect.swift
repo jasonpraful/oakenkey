@@ -12,9 +12,14 @@ final class Autocorrect {
         var alternatives: [String] = []
     }
 
+    private struct Cached {
+        var correction: String?
+        var alternatives: [String]?
+    }
+
     private let checker = UITextChecker()
     private let languages: [String]
-    private var cache: [String: Result] = [:]
+    private var cache: [String: Cached] = [:]
 
     init(preferredLanguages: [String] = Locale.preferredLanguages) {
         let available = UITextChecker.availableLanguages
@@ -27,6 +32,8 @@ final class Autocorrect {
         }
         languages = found
     }
+
+    var isEnglishPrimary: Bool { languages.first?.hasPrefix("en") == true }
 
     func forget() { cache = [:] }
 
@@ -61,14 +68,26 @@ final class Autocorrect {
 
     /// `own` are words the user added. They are always right as written.
     func check(_ word: String, own: [String] = []) -> Result {
-        if let known = cache[word] { return known }
-        let result = find(word, own: own)
+        if let known = cache[word], let alternatives = known.alternatives {
+            return Result(correction: known.correction, alternatives: alternatives)
+        }
+        let result = find(word, own: own, includeAlternatives: true)
         if cache.count > 300 { cache = [:] }
-        cache[word] = result
+        cache[word] = Cached(correction: result.correction, alternatives: result.alternatives)
         return result
     }
 
-    private func find(_ word: String, own: [String]) -> Result {
+    /// Fast path for word-ending autocorrect: skips completion lookups when
+    /// only the replacement word is needed.
+    func correction(for word: String, own: [String] = []) -> String? {
+        if let known = cache[word] { return known.correction }
+        let result = find(word, own: own, includeAlternatives: false)
+        if cache.count > 300 { cache = [:] }
+        cache[word] = Cached(correction: result.correction, alternatives: nil)
+        return result.correction
+    }
+
+    private func find(_ word: String, own: [String], includeAlternatives: Bool) -> Result {
         guard !languages.isEmpty, word.contains(where: \.isLetter), !word.contains(where: \.isNumber) else { return Result() }
         if let mine = own.first(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) {
             return Result(correction: mine == word ? nil : mine)
@@ -80,32 +99,69 @@ final class Autocorrect {
         guard !isShouting, !hasInnerCapital else { return Result() }
 
         if languages[0].hasPrefix("en"), let fixed = Self.contractions[lower] {
-            return Result(correction: matchCase(of: word, fixed), alternatives: completions(word))
+            return Result(correction: matchCase(of: word, fixed), alternatives: includeAlternatives ? completions(word) : [])
         }
         guard word.count > 1 else { return Result() }
         if languages.contains(where: { isSpelledRight(word, $0) }) {
-            return Result(alternatives: completions(word))
+            return Result(alternatives: includeAlternatives ? completions(word) : [])
         }
 
         let range = NSRange(location: 0, length: word.utf16.count)
-        var candidates = checker.guesses(forWordRange: range, in: word, language: languages[0]) ?? []
-        candidates += own
-        let ranked = candidates.enumerated()
-            .map { (word: $1, cost: Self.cost(lower, $1.lowercased()) - (Self.common.contains($1.lowercased()) ? 0.4 : 0) + Double(min($0, 6)) * 0.05) }
-            .sorted { $0.cost < $1.cost }
+        let isEnglish = languages[0].hasPrefix("en")
+        let checkerGuesses = checker.guesses(forWordRange: range, in: word, language: languages[0]) ?? []
+        let spatialGuesses = isEnglish ? TypingLanguageModel.shared.spatialCandidates(for: lower, limit: 8, cost: Self.cost) : []
+
+        var bestByLower: [String: (word: String, cost: Double)] = [:]
+        func consider(_ candidate: String, cost: Double) {
+            let key = candidate.lowercased()
+            if let existing = bestByLower[key], existing.cost <= cost { return }
+            bestByLower[key] = (candidate, cost)
+        }
+
+        let hadHyphen = lower.contains("-")
+        for (index, candidate) in checkerGuesses.enumerated() {
+            let bonus = Self.frequencyBonus(for: candidate, isEnglish: isEnglish)
+            let hyphenPenalty = (!hadHyphen && candidate.contains("-")) ? 0.3 : 0
+            let cost = Self.cost(lower, candidate.lowercased()) - bonus + Double(min(index, 6)) * 0.05 + hyphenPenalty
+            consider(candidate, cost: cost)
+        }
+        for candidate in spatialGuesses {
+            let bonus = Self.frequencyBonus(for: candidate, isEnglish: isEnglish)
+            let cost = Self.cost(lower, candidate.lowercased()) - bonus
+            consider(candidate, cost: cost)
+        }
+        for candidate in own {
+            consider(candidate, cost: Self.cost(lower, candidate.lowercased()) - 0.4)
+        }
+        // Missed space between two common words (e.g. "tellme" -> "tell me"),
+        // preferred over hyphenated guesses like "tell-me".
+        if isEnglish, let split = TypingLanguageModel.shared.splitCompound(lower) {
+            consider(split, cost: 0.45)
+        }
+
+        let ranked = bestByLower.values.sorted { $0.cost < $1.cost }
         var seen = Set<String>()
         let words = ranked.map { matchCase(of: word, $0.word) }.filter { $0 != word && seen.insert($0).inserted }
 
         let limit: Double = switch word.count {
         case ...3: 0.7
-        case 4...5: 1.1
+        case 4...5: 1.2
         case 6...8: 1.7
         default: 2.2
         }
         if let best = ranked.first, best.cost <= limit, let first = words.first {
-            return Result(correction: first, alternatives: Array(words.dropFirst().prefix(1)) + completions(word))
+            return Result(correction: first, alternatives: includeAlternatives ? Array(words.dropFirst().prefix(1)) + completions(word) : [])
         }
-        return Result(alternatives: completions(word) + words.prefix(2))
+        return Result(alternatives: includeAlternatives ? completions(word) + words.prefix(2) : [])
+    }
+
+    private static func frequencyBonus(for candidate: String, isEnglish: Bool) -> Double {
+        let lower = candidate.lowercased()
+        if isEnglish {
+            let modelBonus = TypingLanguageModel.shared.frequencyBonus(for: lower)
+            if modelBonus > 0 { return modelBonus }
+        }
+        return common.contains(lower) ? 0.4 : 0
     }
 
     private func isSpelledRight(_ word: String, _ language: String) -> Bool {

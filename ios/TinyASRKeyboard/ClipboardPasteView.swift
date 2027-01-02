@@ -72,6 +72,7 @@ struct ClipboardHistoryView: View {
     let onClose: () -> Void
 
     @State private var confirmingClear = false
+    @Environment(\.keyTick) private var keyTick
 
     var body: some View {
         VStack(spacing: 8) {
@@ -126,7 +127,10 @@ struct ClipboardHistoryView: View {
 
     private func row(_ item: ClipboardHistory.Item) -> some View {
         HStack(spacing: 0) {
-            Button { onPick(item) } label: {
+            Button {
+                keyTick()
+                onPick(item)
+            } label: {
                 HStack(spacing: 10) {
                     Image(systemName: item.source == .dictation ? "mic.fill" : "doc.on.doc")
                         .font(.footnote)

@@ -47,8 +47,10 @@ final class TypingAssistantTests: XCTestCase {
         for (slip, fixed) in [
             ("teh ", "the "), ("becuase ", "because "), ("i dont ", "I don't "), ("recieve ", "receive "), ("tomorow ", "tomorrow "),
             ("helko ", "hello "), ("Teh ", "The "), ("wierd.", "weird."), ("definately, ", "definitely, "), ("thsi ", "this "), ("im ", "I'm "),
+            ("abotj ", "about "), ("histiey ", "history "), ("tjis ", "this "), ("whag ", "what "), ("yku ", "you "),
+            ("tellme ", "tell me "), ("inthe ", "in the "),
         ] {
-            XCTAssertEqual(typed(slip), fixed)
+            XCTAssertEqual(typed(slip), fixed, "Failed to correct \(slip)")
         }
         XCTAssertEqual(typed("teh"), "teh", "nothing changes before the word ends")
     }
@@ -185,7 +187,34 @@ final class TypingAssistantTests: XCTestCase {
     }
 
     private var keys: [Character: CGPoint] {
-        TypingKeysView.centers(width: 390).mapValues { CGPoint(x: $0.x / 39.6, y: $0.y / 39.6) }
+        let pitch: CGFloat = (390 + KeyboardMetrics.keyGap) / 10
+        let rowPitch: CGFloat = KeyboardMetrics.keyHeight + KeyboardMetrics.rowGap
+        return TypingKeysView.centers(width: 390).mapValues { CGPoint(x: $0.x / pitch, y: $0.y / rowPitch) }
+    }
+
+    /// Simulates a sloppy real-world human swipe: heavily rounded corners plus
+    /// thumb start/end drift.
+    private func messyLine(_ word: String, _ keys: [Character: CGPoint], seed: Int) -> [CGPoint] {
+        let letters = SwipeDecoder.letters(word)
+        var points = SwipeDecoder.resample(letters.compactMap { keys[$0] }, 44)
+        // Multiple smoothing passes mimic rounded human thumb corners.
+        for _ in 0..<3 {
+            for index in 1..<(points.count - 1) {
+                points[index].x = (points[index - 1].x + points[index].x + points[index + 1].x) / 3
+                points[index].y = (points[index - 1].y + points[index].y + points[index + 1].y) / 3
+            }
+        }
+        // Deterministic start/end thumb imprecision (~0.24 key widths).
+        let dx1 = CGFloat(((seed * 37) % 11) - 5) * 0.045
+        let dy1 = CGFloat(((seed * 53) % 11) - 5) * 0.045
+        let dx2 = CGFloat(((seed * 71) % 11) - 5) * 0.045
+        let dy2 = CGFloat(((seed * 89) % 11) - 5) * 0.045
+        for i in points.indices {
+            let t = CGFloat(i) / CGFloat(max(1, points.count - 1))
+            points[i].x += dx1 * (1 - t) + dx2 * t
+            points[i].y += dy1 * (1 - t) + dy2 * t
+        }
+        return points
     }
 
     func testSwipedLinesBecomeWords() async {
@@ -195,6 +224,32 @@ final class TypingAssistantTests: XCTestCase {
             XCTAssertEqual(assistant.swipeWords(line(word, keys), keys: keys).first?.lowercased(), word)
         }
         XCTAssertEqual(assistant.swipeWords(line("gaveli", keys), keys: keys).first, "Gaveli")
+    }
+
+    func testMessyHumanSwipesAreAccurateAndFast() async {
+        let assistant = makeAssistant()
+        let words = [
+            "swipe", "to", "type", "is", "not", "accurate", "at", "all",
+            "hello", "can", "you", "please", "tell", "me", "what", "this",
+            "about", "fix", "keyboard", "haptics", "weird", "times", "clipboard", "history",
+            "paste", "icon", "default", "because", "really", "something", "different", "definitely",
+            "probably", "actually", "tomorrow", "meeting", "thanks", "family", "good", "better",
+            "little", "from", "with", "they", "there", "would", "could", "should",
+        ]
+        let started = Date()
+        var top1 = 0
+        var top3 = 0
+        var misses: [String] = []
+        for (idx, word) in words.enumerated() {
+            let results = assistant.swipeWords(messyLine(word, keys, seed: idx + 1), keys: keys).map { $0.lowercased() }
+            if results.first == word { top1 += 1 } else { misses.append("\(word) -> \(results.prefix(3))") }
+            if results.prefix(3).contains(word) { top3 += 1 }
+        }
+        let msEach = Date().timeIntervalSince(started) * 1000 / Double(words.count)
+        print("MESSY SWIPE top1=\(top1)/\(words.count) top3=\(top3)/\(words.count) msEach=\(String(format: "%.2f", msEach)) misses=\(misses)")
+        XCTAssertGreaterThanOrEqual(Double(top1) / Double(words.count), 0.90, "Misses: \(misses)")
+        XCTAssertGreaterThanOrEqual(Double(top3) / Double(words.count), 0.98, "Misses: \(misses)")
+        XCTAssertLessThan(msEach, 15.0)
     }
 
     func testFirstSwipesAreQuick() async {

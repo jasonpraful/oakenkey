@@ -33,6 +33,9 @@ final class TypingAssistant: ObservableObject {
 
     @Published private(set) var suggestions: [Suggestion] = []
     @Published private(set) var wantsCapital = false
+    /// Cached lowercase letters of the word currently being typed. Read on
+    /// touch-down with zero IPC so dynamic hit targets never stall typing.
+    private(set) var activeWordPrefix: String = ""
 
     var options = Options()
     var replacements = TextReplacements()
@@ -71,6 +74,7 @@ final class TypingAssistant: ObservableObject {
         addedSpace = false
         lastSpaceAt = .distantPast
         lastSwipe = nil
+        activeWordPrefix = ""
     }
 
     // MARK: - Keys
@@ -79,9 +83,14 @@ final class TypingAssistant: ObservableObject {
 
     func swipeWords(_ touches: [CGPoint], keys: [Character: CGPoint]) -> [String] {
         let own = ownWords()
-        let decoder = SwipeDecoder(completions: { [autocorrect] prefix in
-            own.filter { $0.lowercased().hasPrefix(prefix) } + autocorrect.words(beginningWith: prefix)
-        }, keys: keys)
+        let decoder = SwipeDecoder(
+            completions: { [autocorrect] prefix in
+                own.filter { $0.lowercased().hasPrefix(prefix) } + autocorrect.words(beginningWith: prefix)
+            },
+            keys: keys,
+            ownWords: own,
+            usesEnglishLexicon: autocorrect.isEnglishPrimary
+        )
         return decoder.words(for: touches)
     }
 
@@ -109,10 +118,19 @@ final class TypingAssistant: ObservableObject {
             lastChange = nil
             lastSpaceAt = .distantPast
             // A letter after a swiped word starts the next one.
-            if swiped != nil, text.count == 1, text.first?.isLetter == true { target.insertText(" ") }
+            if swiped != nil, text.count == 1, text.first?.isLetter == true {
+                target.insertText(" ")
+                activeWordPrefix = ""
+            }
             target.insertText(text)
+            if text.count == 1, let ch = text.first, ch.isLetter {
+                activeWordPrefix.append(ch.lowercased())
+            } else {
+                activeWordPrefix = ""
+            }
             return
         }
+        activeWordPrefix = ""
         if key == " ", turnIntoFullStop(target) { return }
         if hadAddedSpace, key != " ", key != "\n", target.textBefore.hasSuffix(" ") {
             target.deleteBackward()
@@ -144,9 +162,11 @@ final class TypingAssistant: ObservableObject {
             }
         }
         for _ in 0..<unit.count(before: target.textBefore) { target.deleteBackward() }
+        activeWordPrefix = Self.currentWord(target)?.lowercased() ?? ""
     }
 
     func pick(_ suggestion: Suggestion, in target: TypingTarget) {
+        activeWordPrefix = ""
         if suggestion.role == .detail {
             // The field may have changed since this was offered.
             guard matchingDetails(target).contains(suggestion.text) else { return }
@@ -171,13 +191,14 @@ final class TypingAssistant: ObservableObject {
 
     private func finishWord(endingWith ending: String, in target: TypingTarget) {
         lastChange = nil
-        if let found = replacements.expansion(before: target.textBefore), !rejected.contains(found.shortcut) {
+        let before = target.textBefore
+        if let found = replacements.expansion(before: before), !rejected.contains(found.shortcut) {
             replace(found.shortcut, with: found.phrase, in: target)
             lastChange = (found.shortcut, found.phrase, ending)
             return
         }
-        guard options.corrects, let word = Self.currentWord(target), !rejected.contains(word),
-              let correction = autocorrect.check(word, own: ownWords()).correction else { return }
+        guard options.corrects, let word = Self.currentWord(before: before, after: target.textAfter), !rejected.contains(word),
+              let correction = autocorrect.correction(for: word, own: ownWords()) else { return }
         replace(word, with: correction, in: target)
         lastChange = (word, correction, ending)
     }
@@ -204,8 +225,11 @@ final class TypingAssistant: ObservableObject {
     /// The word being typed, or nil when the cursor is inside one, or when it is
     /// part of an address, a tag or a number.
     static func currentWord(_ target: TypingTarget) -> String? {
-        if let next = target.textAfter.first, next.isLetter || next.isNumber { return nil }
-        let before = target.textBefore
+        currentWord(before: target.textBefore, after: target.textAfter)
+    }
+
+    static func currentWord(before: String, after: String) -> String? {
+        if let next = after.first, next.isLetter || next.isNumber { return nil }
         var word = String(before.reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed())
         if let prior = before.dropLast(word.count).last, prior.isNumber || "@#/\\._-:~&=+".contains(prior) { return nil }
         while let first = word.first, !first.isLetter { word.removeFirst() }
@@ -221,11 +245,13 @@ final class TypingAssistant: ObservableObject {
     /// Capitals have to be right for the next key, so they are worked out at once.
     /// Spelling can wait until the key press is on screen.
     func refresh(_ target: TypingTarget) {
-        let capital = capitalIsNext(after: target.textBefore)
+        let before = target.textBefore
+        activeWordPrefix = Self.currentWord(before: before, after: target.textAfter)?.lowercased() ?? ""
+        let capital = capitalIsNext(after: before)
         if capital != wantsCapital { wantsCapital = capital }
         refreshing?.cancel()
         refreshing = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(30))
+            try? await Task.sleep(for: .milliseconds(75))
             guard !Task.isCancelled, let self else { return }
             let found = self.currentSuggestions(target)
             if found != self.suggestions { self.suggestions = found }

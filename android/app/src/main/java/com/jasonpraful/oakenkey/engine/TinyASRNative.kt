@@ -94,9 +94,9 @@ class TinyASREngine(
         return true
     }
 
-    private fun detectedLanguage(pcm: FloatArray): Pair<String, Float>? {
+    private fun detectedLanguage(pcm: FloatArray, current: String): Pair<String, Float>? {
         if (!lidReady || pcm.isEmpty()) return null
-        val candidates = store.downloadedLanguageCodes.joinToString(",")
+        val candidates = store.detectableLanguages(current).joinToString(",") { it.code }
         if (candidates.isEmpty()) return null
         val raw = TinyASRNative.detectLanguage(pcm, candidates) ?: return null
         val parts = raw.split("|")
@@ -221,7 +221,7 @@ class TinyASREngine(
             var activeSession = session
             var recordedSamples = 0
             var liveLidChecked = false
-            val auto = store.selectedLanguage == "auto" && store.downloadedLanguageCodes.size > 1
+            val auto = store.selectedLanguage == "auto" && store.detectableLanguages(lang).size > 1
 
             fun mergedRecording(): FloatArray {
                 val merged = FloatArray(recorded.sumOf { it.size })
@@ -266,11 +266,9 @@ class TinyASREngine(
                         )
                         if (auto && !liveLidChecked && recordedSamples >= 32_000) {
                             liveLidChecked = true
-                            val verdict = detectedLanguage(mergedRecording())
+                            val verdict = detectedLanguage(mergedRecording(), activeLang)
                             if (verdict != null && verdict.second >= 0.75f && verdict.first != activeLang) {
-                                val pack = store.allPacks.firstOrNull { candidate ->
-                                    candidate.langs.any { it.equals(verdict.first, true) } && store.fileFor(candidate).exists()
-                                }
+                                val pack = store.downloadedPackFor(verdict.first)
                                 if (pack != null && ensureModelLoaded(pack)) {
                                     TinyASRNative.sessionFinish(activeSession)
                                     activeLang = verdict.first
@@ -312,11 +310,9 @@ class TinyASREngine(
                 runCatching { recorder.stop() }
                 recorder.release()
                 if (auto && recorded.isNotEmpty()) {
-                    val verdict = detectedLanguage(mergedRecording())
+                    val verdict = detectedLanguage(mergedRecording(), activeLang)
                     if (verdict != null && verdict.second >= 0.4f && verdict.first != activeLang) {
-                        val pack = store.allPacks.firstOrNull { candidate ->
-                            candidate.langs.any { it.equals(verdict.first, true) } && store.fileFor(candidate).exists()
-                        }
+                        val pack = store.downloadedPackFor(verdict.first)
                         if (pack != null && ensureModelLoaded(pack)) {
                             if (activeSession != 0L) TinyASRNative.sessionFinish(activeSession)
                             sessionHandle = 0L

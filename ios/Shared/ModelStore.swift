@@ -152,6 +152,7 @@ final class ModelStore: NSObject, ObservableObject {
         swipesToType = flag(Keys.swipesToType, default: true)
         keyHaptics = Self.strength(sharedDefaults, Keys.keyHaptics, default: .light)
         spaceHaptics = Self.strength(sharedDefaults, Keys.spaceHaptics, default: .medium)
+        matchSelectionToPacks()
     }
 
     private static func storedMicrophone(_ defaults: UserDefaults) -> Microphone? {
@@ -193,14 +194,52 @@ final class ModelStore: NSObject, ObservableObject {
                 .filter { fileSet.contains($0.file) }
                 .map(\.id)
         )
+        matchSelectionToPacks()
+    }
+
+    /// "en" becomes "en-GB" once the new English pack is here, and goes back if it
+    /// is deleted. Otherwise the language menus would show nothing as chosen.
+    private func matchSelectionToPacks() {
+        guard selectedLanguage != "auto", let match = choice(for: selectedLanguage)?.code,
+              match != selectedLanguage else { return }
+        selectedLanguage = match
     }
 
     var downloadedPacks: [LanguagePack] {
         LanguageCatalog.allPacks.filter { downloadedPackIDs.contains($0.id) }
     }
 
-    var downloadedLanguageCodes: [String] {
-        Array(Set(downloadedPacks.flatMap(\.langs))).sorted()
+    /// Every language that can be dictated now, with the pack it runs on.
+    var languageChoices: [LanguageCatalog.Choice] {
+        LanguageCatalog.choices(in: downloadedPacks)
+    }
+
+    func detectableLanguages(current: String) -> [LanguageCatalog.Choice] {
+        LanguageCatalog.detectable(languageChoices, current: current, region: Self.region)
+    }
+
+    /// A newer pack for a language that an older downloaded pack serves now.
+    var betterPack: LanguagePack? {
+        let current = languageChoices
+        return LanguageCatalog.choices(in: LanguageCatalog.allPacks).first { newest in
+            current.contains {
+                $0.pack.version < newest.pack.version
+                    && LanguageCatalog.baseCode($0.code) == LanguageCatalog.baseCode(newest.code)
+            }
+        }?.pack
+    }
+
+    private static var region: String? { Locale.current.region?.identifier }
+
+    private func choice(for code: String) -> LanguageCatalog.Choice? {
+        LanguageCatalog.choice(for: code, in: languageChoices, region: Self.region)
+    }
+
+    /// The first language the pack serves, in the spelling of this region.
+    func selectLanguage(of pack: LanguagePack) {
+        guard let first = languageChoices.first(where: { $0.pack.id == pack.id })?.code,
+              let match = choice(for: LanguageCatalog.baseCode(first)) else { return }
+        selectedLanguage = match.code
     }
 
     func rememberDetectedLanguage(_ code: String) {
@@ -219,19 +258,9 @@ final class ModelStore: NSObject, ObservableObject {
     /// Resolves the best pack and language code to run right now, based on user selection and downloaded packs.
     func resolvedPackAndLanguage() -> (pack: LanguagePack, lang: String)? {
         refreshDownloadedPacks()
-        if selectedLanguage != "auto",
-           let pack = LanguageCatalog.pack(forLanguage: selectedLanguage),
-           downloadedPackIDs.contains(pack.id) {
-            return (pack, selectedLanguage)
-        }
-        if selectedLanguage == "auto",
-           let remembered = lastDetectedLanguage,
-           let pack = LanguageCatalog.pack(forLanguage: remembered),
-           downloadedPackIDs.contains(pack.id) {
-            return (pack, remembered)
-        }
-        if let english = LanguageCatalog.pack(id: "en-ru-uk"), downloadedPackIDs.contains(english.id) {
-            return (english, "en")
+        let wanted = selectedLanguage == "auto" ? lastDetectedLanguage : selectedLanguage
+        if let match = wanted.flatMap(choice(for:)) ?? choice(for: "en") {
+            return (match.pack, match.code)
         }
         if let first = downloadedPacks.first {
             return (first, first.primaryCode)

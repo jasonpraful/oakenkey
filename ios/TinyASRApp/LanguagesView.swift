@@ -11,7 +11,8 @@ struct LanguagesView: View {
     }
 
     private var filteredAvailable: [LanguagePack] {
-        filter(store.availablePacks)
+        // The update has its own section, which a search hides.
+        filter(store.availablePacks).filter { !query.isEmpty || $0.id != store.betterPack?.id }
     }
 
     private var remainingDownloadMB: Double {
@@ -29,10 +30,20 @@ struct LanguagesView: View {
                     }
                 }
 
+                if query.isEmpty, let pack = store.betterPack {
+                    Section {
+                        packRow(pack, codes: pack.langs, downloaded: false)
+                    } header: {
+                        Text("Update")
+                    } footer: {
+                        Text("A newer \(pack.name) model that makes fewer mistakes than the one you have. It takes over as soon as it is downloaded.")
+                    }
+                }
+
                 if !filteredDownloaded.isEmpty {
                     Section {
                         ForEach(filteredDownloaded) { pack in
-                            packRow(pack, downloaded: true)
+                            packRow(pack, codes: store.languageChoices.codes(of: pack), downloaded: true)
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) {
                                         store.delete(pack)
@@ -51,7 +62,7 @@ struct LanguagesView: View {
                 if !filteredAvailable.isEmpty {
                     Section {
                         ForEach(filteredAvailable) { pack in
-                            packRow(pack, downloaded: false)
+                            packRow(pack, codes: Self.catalogChoices.codes(of: pack), downloaded: false)
                         }
                     } header: {
                         Text("Available Languages (\(LanguageCatalog.totalLanguageCount) languages)")
@@ -116,8 +127,8 @@ struct LanguagesView: View {
     }
 
     @ViewBuilder
-    private func packRow(_ pack: LanguagePack, downloaded: Bool) -> some View {
-        let isActive = store.selectedLanguage != "auto" && pack.langs.contains(store.selectedLanguage)
+    private func packRow(_ pack: LanguagePack, codes: [String], downloaded: Bool) -> some View {
+        let isActive = store.selectedLanguage != "auto" && codes.contains(store.selectedLanguage)
 
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -125,7 +136,7 @@ struct LanguagesView: View {
                     .font(.body)
                     .foregroundStyle(.primary)
 
-                Text("\(pack.langs.prefix(6).joined(separator: ", "))\(pack.langs.count > 6 ? "…" : "") · \(String(format: "%.1f MB", pack.sizeMB))")
+                Text("\(codes.prefix(6).joined(separator: ", "))\(codes.count > 6 ? "…" : "") · \(String(format: "%.1f MB", pack.sizeMB))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -148,7 +159,7 @@ struct LanguagesView: View {
                 }
             } else if downloaded {
                 Button {
-                    store.selectedLanguage = pack.primaryCode
+                    store.selectLanguage(of: pack)
                 } label: {
                     Image(systemName: isActive ? "checkmark.circle.fill" : "checkmark.circle")
                         .font(.title3)
@@ -170,6 +181,8 @@ struct LanguagesView: View {
         .contentShape(Rectangle())
     }
 
+    private static let catalogChoices = LanguageCatalog.choices(in: LanguageCatalog.allPacks)
+
     private func filter(_ packs: [LanguagePack]) -> [LanguagePack] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return packs }
@@ -178,5 +191,12 @@ struct LanguagesView: View {
                 || pack.id.lowercased().contains(trimmed)
                 || pack.langs.contains(where: { $0.lowercased().contains(trimmed) })
         }
+    }
+}
+
+private extension [LanguageCatalog.Choice] {
+    /// The languages a pack serves. One that a newer pack took over is left out.
+    func codes(of pack: LanguagePack) -> [String] {
+        filter { $0.pack.id == pack.id }.map(\.code)
     }
 }

@@ -11,6 +11,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 @Serializable
@@ -22,9 +23,12 @@ data class LanguagePack(
     val langs: List<String>,
     val sizeMB: Double,
     val url: String,
-) {
-    val primaryCode: String get() = langs.firstOrNull() ?: id
-}
+    /**
+     * The speech engine version this file needs. A higher one replaces an older pack for
+     * the languages both have.
+     */
+    val version: Int,
+)
 
 @Serializable
 data class CatalogFile(
@@ -90,11 +94,20 @@ class ModelStore(private val context: Context) {
         get() = prefs.getString("last_detected_lang", null)
         set(value) = prefs.edit().putString("last_detected_lang", value).apply()
 
-    val downloadedLanguageCodes: List<String>
+    private val region: String get() = Locale.getDefault().country
+
+    /** Every language that can be dictated now, with the pack it runs on. */
+    private val languageChoices: List<LanguageChoice>
         get() {
             val dl = scanDownloaded()
-            return allPacks.filter { it.id in dl }.flatMap { it.langs }.distinct()
+            return LanguageChoices.of(allPacks.filter { it.id in dl })
         }
+
+    fun detectableLanguages(current: String): List<LanguageChoice> =
+        LanguageChoices.detectable(languageChoices, current, region)
+
+    fun downloadedPackFor(code: String): LanguagePack? =
+        LanguageChoices.find(code, languageChoices, region)?.pack
 
     fun fileFor(pack: LanguagePack): File = File(modelsDir, pack.file)
 
@@ -108,21 +121,12 @@ class ModelStore(private val context: Context) {
     }
 
     fun resolveActivePack(): Pair<LanguagePack, String>? {
-        val dl = scanDownloaded()
-        val lang = selectedLanguage
-        if (lang != "auto") {
-            val match = allPacks.firstOrNull { pack -> pack.id in dl && pack.langs.any { it.equals(lang, true) } }
-            if (match != null) return match to lang
-        }
-        val remembered = lastDetectedLanguage
-        if (remembered != null) {
-            val match = allPacks.firstOrNull { pack -> pack.id in dl && pack.langs.any { it.equals(remembered, true) } }
-            if (match != null) return match to remembered
-        }
-        val en = allPacks.firstOrNull { it.id == "en-ru-uk" && it.id in dl }
-        if (en != null) return en to "en"
-        val first = allPacks.firstOrNull { it.id in dl } ?: return null
-        return first to first.primaryCode
+        val choices = languageChoices
+        val wanted = selectedLanguage.takeIf { it != "auto" }
+        val match = listOfNotNull(wanted, lastDetectedLanguage, "en")
+            .firstNotNullOfOrNull { LanguageChoices.find(it, choices, region) }
+            ?: choices.firstOrNull()
+        return match?.let { it.pack to it.code }
     }
 
     suspend fun downloadPack(pack: LanguagePack) = withContext(Dispatchers.IO) {

@@ -67,6 +67,10 @@ struct HomeView: View {
                                 Text("None installed")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
+                            } else if store.betterPack != nil {
+                                Text("Update available")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.accentColor)
                             } else {
                                 Text("\(store.downloadedPacks.count) ready")
                                     .font(.subheadline)
@@ -376,8 +380,7 @@ struct HomeView: View {
     }
 
     private var availableLanguageCodes: [String] {
-        let codes = store.downloadedPacks.flatMap(\.langs)
-        return Array(NSOrderedSet(array: codes).compactMap { $0 as? String })
+        store.languageChoices.map(\.code)
     }
 
     private func wireEngineCallbacks() {

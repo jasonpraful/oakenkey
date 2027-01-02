@@ -122,15 +122,13 @@ final class TinyASRWebEngine: NSObject, ObservableObject {
         detectedLanguage = nil
 
         let downloadedMap = Dictionary(
-            uniqueKeysWithValues: store.downloadedPacks.flatMap { pack in
-                pack.langs.map { ($0, pack.file) }
-            }
+            uniqueKeysWithValues: store.detectableLanguages(current: resolved.lang).map { ($0.code, $0.pack.file) }
         )
         var payload: [String: Any] = [
             "file": resolved.pack.file,
             "packID": resolved.pack.id,
             "lang": resolved.lang,
-            "autoDetect": store.autoDetectEnabled && store.selectedLanguage == "auto" && store.downloadedLanguageCodes.count > 1,
+            "autoDetect": store.autoDetectEnabled && store.selectedLanguage == "auto" && downloadedMap.count > 1,
             "downloadedMap": downloadedMap,
             "context": String(context.suffix(400)),
             // The recognizer pairs up neighbouring words. The bar keeps entries apart.

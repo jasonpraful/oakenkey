@@ -500,8 +500,7 @@ struct VoiceKeyboardView: View {
     }
 
     private var availableLanguageCodes: [String] {
-        let codes = store.downloadedPacks.flatMap(\.langs)
-        return Array(NSOrderedSet(array: codes).compactMap { $0 as? String })
+        store.languageChoices.map(\.code)
     }
 }
 
